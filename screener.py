@@ -50,6 +50,7 @@ def run_market_screener(
     base_dir: Path,
     active_signals: dict[str, dict[str, Any]],
     dry_run: bool = False,
+    max_price: float = 0.0,
 ) -> None:
     markets_cfg = config.get("markets", {}) or {}
     market_cfg = markets_cfg.get(market_key)
@@ -172,6 +173,10 @@ def run_market_screener(
         if ticker in active_signals:
             continue
 
+        # Filter batas harga maksimal jika disetel (misal < 100, < 500, < 1000)
+        if max_price > 0 and float(df["Close"].iloc[-1]) >= max_price:
+            continue
+
         triggered, triggered_names, details = evaluate_entry(
             df=df,
             indicators=indicators,
@@ -255,6 +260,7 @@ def run_market_screener(
         failed_tickers=failed_tickers,
         scanned_count=len(universe),
         liquid_count=liquid_count,
+        max_price=max_price,
     )
 
     if dry_run:
@@ -306,6 +312,12 @@ def main() -> None:
         help="Override min_down_streak untuk ma_pullback (1, 2, 3, ...).",
     )
     parser.add_argument(
+        "--max-price",
+        type=float,
+        default=0.0,
+        help="Filter harga Close di bawah batas ini (0 = semua harga, misal 100, 500, 1000).",
+    )
+    parser.add_argument(
         "--no-save",
         action="store_true",
         help="Kirim laporan Telegram tetapi jangan ubah active_signals.json (untuk scan interaktif).",
@@ -350,6 +362,7 @@ def main() -> None:
             base_dir=base_dir,
             active_signals=active_signals,
             dry_run=args.dry_run,
+            max_price=float(args.max_price or 0.0),
         )
 
     if not args.dry_run and not args.no_save:

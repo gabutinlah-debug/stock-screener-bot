@@ -12,12 +12,24 @@ const INDICATOR_LABELS = {
   volume_spike: "Volume Spike (>1.5x)",
 };
 
-function decodeState(mask, modeChar, streakStr) {
+const PRICE_OPTIONS = ["0", "100", "500", "1000"];
+
+function decodeState(mask, modeChar, streakStr, maxPriceStr) {
   const bits = (mask || "100").padEnd(3, "0").slice(0, 3);
   const selected = INDICATOR_KEYS.filter((_, idx) => bits[idx] === "1");
   const mode = modeChar === "O" ? "OR" : "AND";
   const streak = ["1", "2", "3"].includes(streakStr) ? streakStr : "1";
-  return { bits, selected, mode, streak };
+  const maxPrice = PRICE_OPTIONS.includes(String(maxPriceStr || "0"))
+    ? String(maxPriceStr || "0")
+    : "0";
+  return { bits, selected, mode, streak, maxPrice };
+}
+
+function formatPriceFilterLabel(market, maxPrice) {
+  if (maxPrice === "0") return "Semua harga";
+  const curr = market === "us" ? "$" : "Rp ";
+  const num = maxPrice === "1000" ? "1.000" : maxPrice;
+  return `< ${curr}${num}`;
 }
 
 function toggleBit(bits, index) {
@@ -36,8 +48,8 @@ function buildHomeKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:1" },
-        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:1" },
+        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:1:0" },
+        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:1:0" },
       ],
       [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
     ],
@@ -314,7 +326,7 @@ async function sendNews(env, chatId, ticker, market) {
   });
 }
 
-function buildIndicatorKeyboard(market, bits, modeChar, streak) {
+function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0") {
   const modeLabel = modeChar === "O" ? "OR" : "AND";
   const nextModeChar = modeChar === "O" ? "A" : "O";
 
@@ -324,7 +336,7 @@ function buildIndicatorKeyboard(market, bits, modeChar, streak) {
     return [
       {
         text: `${checked} ${INDICATOR_LABELS[key]}`,
-        callback_data: `m:${market}:${toggled}:${modeChar}:${streak}`,
+        callback_data: `m:${market}:${toggled}:${modeChar}:${streak}:${maxPrice}`,
       },
     ];
   });
@@ -332,18 +344,26 @@ function buildIndicatorKeyboard(market, bits, modeChar, streak) {
   rows.push([
     {
       text: `🔀 Mode: ${modeLabel}`,
-      callback_data: `m:${market}:${bits}:${nextModeChar}:${streak}`,
+      callback_data: `m:${market}:${bits}:${nextModeChar}:${streak}:${maxPrice}`,
     },
     {
       text: `📉 Min Turun: ${streak} hari`,
-      callback_data: `m:${market}:${bits}:${modeChar}:${nextStreak(streak)}`,
+      callback_data: `m:${market}:${bits}:${modeChar}:${nextStreak(streak)}:${maxPrice}`,
     },
   ]);
+
+  const priceBtn = (val) => ({
+    text: `${maxPrice === val ? "✅ " : ""}${formatPriceFilterLabel(market, val)}`,
+    callback_data: `m:${market}:${bits}:${modeChar}:${streak}:${val}`,
+  });
+
+  rows.push([priceBtn("0"), priceBtn("100")]);
+  rows.push([priceBtn("500"), priceBtn("1000")]);
 
   rows.push([
     {
       text: "🚀 Jalankan Scan Sekarang",
-      callback_data: `run:${market}:${bits}:${modeChar}:${streak}`,
+      callback_data: `run:${market}:${bits}:${modeChar}:${streak}:${maxPrice}`,
     },
   ]);
 
@@ -361,10 +381,11 @@ function buildIndicatorPrompt(market, state) {
 
   return (
     `📊 *Screener ${marketTitle}*\n\n` +
-    `Pilih indikator yang ingin dipakai lalu tekan *Jalankan Scan Sekarang*:\n` +
+    `Pilih indikator & batas harga lalu tekan *Jalankan Scan Sekarang*:\n` +
     `• Indikator aktif: ${activeText}\n` +
     `• Mode gabungan: *${state.mode}*\n` +
-    `• Min turun beruntun (MA Pullback): *${state.streak} hari*`
+    `• Min turun beruntun (MA Pullback): *${state.streak} hari*\n` +
+    `• Filter harga: *${formatPriceFilterLabel(market, state.maxPrice)}*`
   );
 }
 
@@ -397,6 +418,7 @@ async function triggerGithubWorkflow(env, market, state) {
         indicators: state.selected.join(","),
         combine_mode: state.mode,
         min_down_streak: state.streak,
+        max_price: state.maxPrice,
       },
     }),
   });
@@ -551,7 +573,7 @@ export default {
       const parts = data.split(":");
       const action = parts[0];
       const market = parts[1] === "us" ? "us" : "idx";
-      const state = decodeState(parts[2], parts[3], parts[4]);
+      const state = decodeState(parts[2], parts[3], parts[4], parts[5]);
 
       if (action === "m") {
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
@@ -564,7 +586,8 @@ export default {
             market,
             state.bits,
             state.mode === "OR" ? "O" : "A",
-            state.streak
+            state.streak,
+            state.maxPrice
           ),
         });
         return new Response("OK");
@@ -595,7 +618,8 @@ export default {
               `⏳ *Sedang memindai ${marketLabel}...*\n` +
               `• Indikator: ${state.selected.join(", ")}\n` +
               `• Mode: ${state.mode}\n` +
-              `• Min turun: ${state.streak} hari\n\n` +
+              `• Min turun: ${state.streak} hari\n` +
+              `• Filter harga: ${formatPriceFilterLabel(market, state.maxPrice)}\n\n` +
               `Hasil lengkap akan masuk otomatis ke chat ini dalam ~45 detik.\n` +
               `Ketik /start kapan saja untuk scan lagi.`,
             parse_mode: "Markdown",

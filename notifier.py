@@ -95,12 +95,16 @@ def format_screener_report(
     failed_tickers: list[str],
     scanned_count: int,
     liquid_count: int,
+    max_price: float = 0.0,
 ) -> str:
     """Menyusun satu ringkasan pesan Telegram untuk satu kali run pasar."""
+    price_label = (
+        f"< {_format_price(max_price, currency)}" if max_price > 0 else "Semua harga"
+    )
     lines: list[str] = [
         f"📊 SCREENER SAHAM {market_label.upper()} ({run_date})",
         f"Indikator aktif ({combine_mode}): {', '.join(enabled_indicators) if enabled_indicators else '-'}",
-        f"Dipindai: {scanned_count} saham | Lolos likuiditas: {liquid_count}",
+        f"Filter harga: {price_label} | Dipindai: {scanned_count} saham | Lolos likuiditas: {liquid_count}",
         "",
     ]
 

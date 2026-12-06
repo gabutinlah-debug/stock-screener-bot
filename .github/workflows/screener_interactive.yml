@@ -29,6 +29,11 @@ on:
         required: false
         default: '1'
         type: string
+      max_price:
+        description: 'Filter harga maksimal (0 = semua harga, 100, 500, 1000)'
+        required: false
+        default: '0'
+        type: string
 
 permissions:
   contents: read
@@ -60,4 +65,5 @@ jobs:
             --indicators "${{ inputs.indicators }}" \
             --combine-mode "${{ inputs.combine_mode }}" \
             --min-down-streak "${{ inputs.min_down_streak }}" \
+            --max-price "${{ inputs.max_price }}" \
             --no-save
