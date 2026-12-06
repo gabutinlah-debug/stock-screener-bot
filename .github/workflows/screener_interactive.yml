@@ -1,0 +1,63 @@
+name: Screener Interaktif (Telegram)
+
+on:
+  workflow_dispatch:
+    inputs:
+      market:
+        description: 'Pasar saham (idx atau us)'
+        required: true
+        default: 'idx'
+        type: choice
+        options:
+          - idx
+          - us
+      indicators:
+        description: 'Indikator aktif (dipisahkan koma, misal: ma_pullback,rsi_oversold)'
+        required: true
+        default: 'ma_pullback'
+        type: string
+      combine_mode:
+        description: 'Mode gabungan indikator (AND atau OR)'
+        required: true
+        default: 'AND'
+        type: choice
+        options:
+          - AND
+          - OR
+      min_down_streak:
+        description: 'Minimal hari turun beruntun untuk ma_pullback'
+        required: false
+        default: '1'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run-interactive-screener:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Jalankan Screener Sesuai Pilihan Telegram
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python screener.py \
+            --market "${{ inputs.market }}" \
+            --indicators "${{ inputs.indicators }}" \
+            --combine-mode "${{ inputs.combine_mode }}" \
+            --min-down-streak "${{ inputs.min_down_streak }}" \
+            --no-save

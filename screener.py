@@ -272,6 +272,28 @@ def main() -> None:
         help="Path ke file active_signals.json.",
     )
     parser.add_argument(
+        "--indicators",
+        default=None,
+        help="Override daftar indikator aktif dipisahkan koma (misal: ma_pullback,rsi_oversold).",
+    )
+    parser.add_argument(
+        "--combine-mode",
+        choices=["AND", "OR", "and", "or"],
+        default=None,
+        help="Override combine_mode (AND atau OR).",
+    )
+    parser.add_argument(
+        "--min-down-streak",
+        type=int,
+        default=None,
+        help="Override min_down_streak untuk ma_pullback (1, 2, 3, ...).",
+    )
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help="Kirim laporan Telegram tetapi jangan ubah active_signals.json (untuk scan interaktif).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Tampilkan pesan di terminal tanpa mengirim ke Telegram dan tanpa mengubah active_signals.json.",
@@ -281,6 +303,24 @@ def main() -> None:
     config_path = Path(args.config).resolve()
     base_dir = config_path.parent
     config = load_config(str(config_path))
+
+    # Terapkan override dari CLI jika diberikan (misalnya dari bot interaktif)
+    if args.indicators:
+        selected = {
+            item.strip() for item in args.indicators.split(",") if item.strip()
+        }
+        indicators_cfg = config.get("indicators", {}) or {}
+        for key, params in indicators_cfg.items():
+            if isinstance(params, dict):
+                params["enabled"] = key in selected
+
+    if args.combine_mode:
+        config["combine_mode"] = args.combine_mode.upper()
+
+    if args.min_down_streak is not None and args.min_down_streak >= 1:
+        ma_cfg = (config.get("indicators") or {}).get("ma_pullback")
+        if isinstance(ma_cfg, dict):
+            ma_cfg["min_down_streak"] = args.min_down_streak
 
     signals_path = _resolve_path(base_dir, args.signals_file)
     active_signals = load_signals(signals_path)
@@ -295,11 +335,11 @@ def main() -> None:
             dry_run=args.dry_run,
         )
 
-    if not args.dry_run:
+    if not args.dry_run and not args.no_save:
         save_signals(active_signals, signals_path)
         print(f"Status sinyal tersimpan di {signals_path}")
     else:
-        print("[DRY-RUN] active_signals.json tidak diubah.")
+        print("active_signals.json tidak diubah (--dry-run atau --no-save).")
 
 
 if __name__ == "__main__":
