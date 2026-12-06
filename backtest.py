@@ -8,7 +8,11 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from data_fetcher import fetch_ticker_data, load_universe, passes_liquidity_filter
+from data_fetcher import (
+    fetch_multiple_tickers,
+    load_universe,
+    passes_liquidity_filter,
+)
 from indicators import check_global_exit, evaluate_entry, load_enabled_indicators
 
 
@@ -444,14 +448,7 @@ def main() -> None:
     print(
         f"[{args.market.upper()}] Mengunduh data {len(tickers)} saham untuk backtest (period={period})..."
     )
-    data_map: dict[str, pd.DataFrame] = {}
-    failed: list[str] = []
-    for ticker in tickers:
-        df = fetch_ticker_data(ticker, period=period)
-        if df is None or df.empty:
-            failed.append(ticker)
-        else:
-            data_map[ticker] = df
+    data_map, failed = fetch_multiple_tickers(tickers, period=period)
 
     print(f"Berhasil unduh: {len(data_map)} saham | Gagal: {len(failed)}")
     if not data_map:

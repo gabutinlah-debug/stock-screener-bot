@@ -8,7 +8,11 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from data_fetcher import fetch_ticker_data, load_universe, passes_liquidity_filter
+from data_fetcher import (
+    fetch_multiple_tickers,
+    load_universe,
+    passes_liquidity_filter,
+)
 from indicators import check_global_exit, evaluate_entry, load_enabled_indicators
 from notifier import format_screener_report, send_telegram_message
 from storage import load_signals, save_signals
@@ -82,17 +86,10 @@ def run_market_screener(
         f"[{market_key.upper()}] Mengunduh data {len(all_tickers)} saham (period={data_period})..."
     )
 
-    data_map: dict[str, pd.DataFrame] = {}
-    failed_tickers: list[str] = []
-    latest_dates: list[pd.Timestamp] = []
-
-    for ticker in all_tickers:
-        df = fetch_ticker_data(ticker, period=data_period)
-        if df is None or df.empty:
-            failed_tickers.append(ticker)
-            continue
-        data_map[ticker] = df
-        latest_dates.append(pd.Timestamp(df.index[-1]))
+    data_map, failed_tickers = fetch_multiple_tickers(all_tickers, period=data_period)
+    latest_dates: list[pd.Timestamp] = [
+        pd.Timestamp(df.index[-1]) for df in data_map.values() if not df.empty
+    ]
 
     run_date = (
         max(latest_dates).strftime("%Y-%m-%d")
