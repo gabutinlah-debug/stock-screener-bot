@@ -1,0 +1,71 @@
+# ==============================================================================
+# Konfigurasi Bot Screener Saham IDX & US
+# ==============================================================================
+# Ubah true/false untuk menyalakan atau mematikan pasar maupun indikator.
+
+# Mode penggabungan indikator yang aktif (enabled: true):
+# - "AND" : Saham hanya muncul jika SEMUA indikator aktif terpenuhi bersamaan.
+# - "OR"  : Saham muncul jika SALAH SATU indikator aktif terpenuhi.
+combine_mode: "AND"
+
+# Pengaturan unduh data historis dari Yahoo Finance (yfinance)
+data:
+  period: "2y" # Minimal 2 tahun agar SMA 252 punya cukup bar data harian
+
+# Pengaturan masing-masing pasar & filter likuiditas
+markets:
+  idx:
+    enabled: true
+    universe_file: "idx.txt"
+    # Rata-rata nilai transaksi harian (Close * Volume) 20 hari terakhir minimal Rp 10 miliar
+    min_avg_daily_value: 10000000000
+    liquidity_lookback: 20
+    currency: "Rp"
+
+  us:
+    enabled: true
+    universe_file: "us.txt"
+    # Rata-rata nilai transaksi harian (Close * Volume) 20 hari terakhir minimal $50 juta
+    min_avg_daily_value: 50000000
+    liquidity_lookback: 20
+    currency: "$"
+
+# Daftar indikator modular (semua bisa di-on/off-kan dengan enabled: true/false)
+indicators:
+  ma_pullback:
+    enabled: true
+    ma_periods: [5, 21, 63, 252]
+    min_ma_above: 3        # Close < minimal 3 dari 4 MA
+    min_down_streak: 1     # Minimal turun berturut-turut (1, 2, 3, ...)
+    reference_ma: 21       # MA acuan untuk tampilan % jarak di pesan Telegram
+
+  rsi_oversold:
+    enabled: false
+    period: 14
+    threshold: 35          # Sinyal aktif jika RSI(14) < 35
+
+  volume_spike:
+    enabled: false
+    lookback: 20
+    multiplier: 1.5        # Sinyal aktif jika Volume hari ini > 1.5x rata-rata 20 hari
+
+# Aturan Exit Global (dicek setiap hari untuk semua sinyal yang masih aktif)
+exit_rules:
+  ma_period: 21            # Exit jika Close >= SMA 21
+  max_holding_days: 10     # Exit jika sudah 10 hari bursa setelah tanggal sinyal
+  stop_loss_pct: 0.07      # Exit jika Close <= harga_sinyal * (1 - 0.07), alias rugi -7%
+
+# Pengaturan Backtest (untuk dijalankan via python backtest.py)
+backtest:
+  period: "5y"
+  # "next_open" = beli di harga Open hari bursa berikutnya (lebih realistis)
+  # "signal_close" = beli di harga Close hari sinyal muncul
+  execution_price: "next_open"
+  in_sample_ratio: 0.7     # 70% data awal untuk In-Sample, 30% data akhir untuk Out-of-Sample
+  fees:
+    idx:
+      buy: 0.0015          # 0.15% fee beli saham Indonesia
+      sell: 0.0025         # 0.25% fee jual saham Indonesia
+    us:
+      buy: 0.0             # 0.0% fee beli saham AS
+      sell: 0.0001         # 0.01% fee jual saham AS
