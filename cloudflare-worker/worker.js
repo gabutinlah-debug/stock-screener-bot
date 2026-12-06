@@ -113,18 +113,51 @@ function formatWib(dateStr) {
   }
 }
 
-async function fetchStockNews(ticker, market, maxItems = 10) {
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+  Accept: "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
+  "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+};
+
+const NEWS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Daftar sumber berita, dicoba berurutan. Kalau satu menolak/kosong, pindah ke berikutnya.
+function newsSources(ticker, market) {
   const isIdx = market !== "us";
-  const query = isIdx ? `${ticker} saham when:7d` : `${ticker} stock when:7d`;
-  const params = isIdx ? "hl=id&gl=ID&ceid=ID:id" : "hl=en-US&gl=US&ceid=US:en";
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&${params}`;
+  const googleQuery = isIdx ? `${ticker} saham when:7d` : `${ticker} stock when:7d`;
+  const googleParams = isIdx ? "hl=id&gl=ID&ceid=ID:id" : "hl=en-US&gl=US&ceid=US:en";
+  const bingQuery = isIdx ? `${ticker} saham` : `${ticker} stock`;
+  const bingParams = isIdx ? "setlang=id&cc=ID" : "setlang=en-US&cc=US";
 
-  const resp = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; StockScreenerBot/1.0)" },
-  });
-  if (!resp.ok) throw new Error(`Google News HTTP ${resp.status}`);
-  const xml = await resp.text();
+  const list = [
+    {
+      name: "Google News",
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(googleQuery)}&${googleParams}`,
+    },
+    {
+      name: "Bing News",
+      url: `https://www.bing.com/news/search?q=${encodeURIComponent(bingQuery)}&format=rss&${bingParams}`,
+    },
+  ];
+  if (!isIdx) {
+    list.push({
+      name: "Yahoo Finance",
+      url: `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(ticker)}&region=US&lang=en-US`,
+    });
+  }
+  return list;
+}
 
+function hostnameOf(link) {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function parseRssItems(xml) {
   const items = [];
   const itemRegex = /<item>([\s\S]*?)<\/item>/g;
   let match;
@@ -134,29 +167,43 @@ async function fetchStockNews(ticker, market, maxItems = 10) {
       const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
       return m ? decodeXmlEntities(m[1]).trim() : "";
     };
+
+    let link = pick("link");
+    // Bing membungkus link asli di parameter url=..., ambil link aslinya
+    if (link.includes("bing.com")) {
+      const wrapped = link.match(/[?&]url=([^&]+)/);
+      if (wrapped) {
+        try {
+          link = decodeURIComponent(wrapped[1]);
+        } catch {
+          // biarkan link apa adanya
+        }
+      }
+    }
+
     let title = pick("title");
-    const source = pick("source");
+    const source = pick("source") || pick("News:Source") || hostnameOf(link);
     if (source && title.endsWith(` - ${source}`)) {
       title = title.slice(0, -(source.length + 3));
     }
     const pubDate = pick("pubDate");
-    items.push({
-      title,
-      link: pick("link"),
-      source,
-      pubDate,
-      ts: new Date(pubDate).getTime() || 0,
-    });
+    items.push({ title, link, source, pubDate, ts: new Date(pubDate).getTime() || 0 });
   }
+  return items;
+}
 
-  items.sort((a, b) => b.ts - a.ts);
+function cleanNewsItems(items, maxItems) {
+  const now = Date.now();
+  const recent = items.filter((it) => it.ts > 0 && now - it.ts <= NEWS_MAX_AGE_MS);
+  const pool = recent.length > 0 ? recent : items;
+  pool.sort((a, b) => b.ts - a.ts);
 
   // Buang judul duplikat (berita sama dari banyak sumber)
   const seen = new Set();
   const unique = [];
-  for (const it of items) {
+  for (const it of pool) {
     const key = it.title.toLowerCase().slice(0, 60);
-    if (!it.title || seen.has(key)) continue;
+    if (!it.title || !it.link || seen.has(key)) continue;
     seen.add(key);
     unique.push(it);
     if (unique.length >= maxItems) break;
@@ -164,7 +211,46 @@ async function fetchStockNews(ticker, market, maxItems = 10) {
   return unique;
 }
 
-function buildNewsMessage(ticker, market, items) {
+async function fetchFromSource(source) {
+  const resp = await fetch(source.url, {
+    headers: BROWSER_HEADERS,
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return parseRssItems(await resp.text());
+}
+
+async function fetchStockNews(ticker, market, maxItems = 10) {
+  const errors = [];
+  for (const source of newsSources(ticker, market)) {
+    try {
+      const items = cleanNewsItems(await fetchFromSource(source), maxItems);
+      if (items.length > 0) return { items, sourceName: source.name };
+      errors.push(`${source.name}: kosong`);
+    } catch (err) {
+      errors.push(`${source.name}: ${err.message || err}`);
+    }
+  }
+  // Semua sumber gagal atau kosong
+  if (errors.every((e) => e.endsWith(": kosong"))) return { items: [], sourceName: "-" };
+  throw new Error(errors.join("; "));
+}
+
+// Dipakai endpoint diagnosa: GET /?debug=BBCA&market=idx
+async function diagnoseNews(ticker, market) {
+  const report = [];
+  for (const source of newsSources(ticker, market)) {
+    try {
+      const items = await fetchFromSource(source);
+      report.push({ source: source.name, ok: true, count: items.length, first: items[0]?.title || null });
+    } catch (err) {
+      report.push({ source: source.name, ok: false, error: String(err.message || err) });
+    }
+  }
+  return report;
+}
+
+function buildNewsMessage(ticker, market, items, sourceName = "Google/Bing News") {
   const flag = market === "us" ? "🇺🇸" : "🇮🇩";
   const lines = [`📰 <b>Berita ${flag} ${escapeHtml(ticker)}</b> (7 hari terakhir)`, ""];
 
@@ -182,7 +268,9 @@ function buildNewsMessage(ticker, market, items) {
   }
 
   lines.push("");
-  lines.push("<i>Sumber: Google News. Bot tidak menilai isi berita, baca sendiri sebelum memutuskan. Bukan saran investasi.</i>");
+  lines.push(
+    `<i>Sumber: ${escapeHtml(sourceName)}. Bot tidak menilai isi berita, baca sendiri sebelum memutuskan. Bukan saran investasi.</i>`
+  );
   return lines.join("\n");
 }
 
@@ -212,8 +300,8 @@ async function sendNews(env, chatId, ticker, market) {
   await tgApi(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   let text;
   try {
-    const items = await fetchStockNews(t, market);
-    text = buildNewsMessage(t, market, items);
+    const { items, sourceName } = await fetchStockNews(t, market);
+    text = buildNewsMessage(t, market, items, sourceName);
   } catch (err) {
     text = `❌ Gagal mengambil berita ${escapeHtml(t)}: ${escapeHtml(String(err.message || err))}`;
   }
