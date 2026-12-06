@@ -36,11 +36,194 @@ function buildHomeKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: "🇮🇩 Saham Indo (IDX)", callback_data: "m:idx:100:A:1" },
-        { text: "🇺🇸 Saham AS (US)", callback_data: "m:us:100:A:1" },
+        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:1" },
+        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:1" },
+      ],
+      [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
+    ],
+  };
+}
+
+const HOME_TEXT =
+  "👋 *Screener Saham IDX & US*\n\n" +
+  "Pilih pasar yang ingin di-scan, atau cek berita sebuah saham:";
+
+// Penanda teks agar balasan kode saham bisa dikenali (bot tidak menyimpan state)
+const NEWS_PROMPT_IDX = "📰 [Berita IDX] Ketik kode saham Indonesia (contoh: BBCA):";
+const NEWS_PROMPT_US = "📰 [Berita US] Ketik kode saham AS (contoh: AAPL):";
+
+function buildNewsMarketKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "🇮🇩 Saham Indo", callback_data: "nm:idx" },
+        { text: "🇺🇸 Saham AS", callback_data: "nm:us" },
+      ],
+      [{ text: "⬅️ Kembali", callback_data: "home" }],
+    ],
+  };
+}
+
+function normalizeTicker(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^\$/, "")
+    .replace(/\.JK$/, "");
+}
+
+function isTickerLike(text) {
+  return /^\$?[A-Za-z]{1,5}([.-][A-Za-z]{1,2})?$/.test(String(text || "").trim());
+}
+
+function decodeXmlEntities(str) {
+  return String(str || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatWib(dateStr) {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "";
+  try {
+    return (
+      d.toLocaleString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) + " WIB"
+    );
+  } catch {
+    return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  }
+}
+
+async function fetchStockNews(ticker, market, maxItems = 10) {
+  const isIdx = market !== "us";
+  const query = isIdx ? `${ticker} saham when:7d` : `${ticker} stock when:7d`;
+  const params = isIdx ? "hl=id&gl=ID&ceid=ID:id" : "hl=en-US&gl=US&ceid=US:en";
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&${params}`;
+
+  const resp = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; StockScreenerBot/1.0)" },
+  });
+  if (!resp.ok) throw new Error(`Google News HTTP ${resp.status}`);
+  const xml = await resp.text();
+
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+  let match;
+  while ((match = itemRegex.exec(xml)) !== null) {
+    const block = match[1];
+    const pick = (tag) => {
+      const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
+      return m ? decodeXmlEntities(m[1]).trim() : "";
+    };
+    let title = pick("title");
+    const source = pick("source");
+    if (source && title.endsWith(` - ${source}`)) {
+      title = title.slice(0, -(source.length + 3));
+    }
+    const pubDate = pick("pubDate");
+    items.push({
+      title,
+      link: pick("link"),
+      source,
+      pubDate,
+      ts: new Date(pubDate).getTime() || 0,
+    });
+  }
+
+  items.sort((a, b) => b.ts - a.ts);
+
+  // Buang judul duplikat (berita sama dari banyak sumber)
+  const seen = new Set();
+  const unique = [];
+  for (const it of items) {
+    const key = it.title.toLowerCase().slice(0, 60);
+    if (!it.title || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(it);
+    if (unique.length >= maxItems) break;
+  }
+  return unique;
+}
+
+function buildNewsMessage(ticker, market, items) {
+  const flag = market === "us" ? "🇺🇸" : "🇮🇩";
+  const lines = [`📰 <b>Berita ${flag} ${escapeHtml(ticker)}</b> (7 hari terakhir)`, ""];
+
+  if (items.length === 0) {
+    lines.push("Tidak ditemukan berita dalam 7 hari terakhir.");
+    lines.push("Pastikan kode saham benar, atau coba pilih pasar yang lain.");
+  } else {
+    items.forEach((it, idx) => {
+      const meta = [it.source, formatWib(it.pubDate)].filter(Boolean).join(" • ");
+      lines.push(
+        `${idx + 1}. <a href="${escapeHtml(it.link)}">${escapeHtml(it.title)}</a>` +
+          (meta ? `\n   <i>${escapeHtml(meta)}</i>` : "")
+      );
+    });
+  }
+
+  lines.push("");
+  lines.push("<i>Sumber: Google News. Bot tidak menilai isi berita, baca sendiri sebelum memutuskan. Bukan saran investasi.</i>");
+  return lines.join("\n");
+}
+
+function buildAfterNewsKeyboard(ticker, market) {
+  const other = market === "us" ? "idx" : "us";
+  const otherLabel = other === "us" ? "🇺🇸 Cari di berita AS" : "🇮🇩 Cari di berita Indo";
+  return {
+    inline_keyboard: [
+      [{ text: otherLabel, callback_data: `n:${other}:${ticker}` }],
+      [
+        { text: "📰 Saham lain", callback_data: "news" },
+        { text: "🏠 Menu utama", callback_data: "home" },
       ],
     ],
   };
+}
+
+async function sendNews(env, chatId, ticker, market) {
+  const t = normalizeTicker(ticker);
+  if (!isTickerLike(t)) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ Kode saham tidak valid. Contoh: BBCA, TLKM, AAPL, NVDA.",
+    });
+    return;
+  }
+  await tgApi(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  let text;
+  try {
+    const items = await fetchStockNews(t, market);
+    text = buildNewsMessage(t, market, items);
+  } catch (err) {
+    text = `❌ Gagal mengambil berita ${escapeHtml(t)}: ${escapeHtml(String(err.message || err))}`;
+  }
+  await tgApi(env, "sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: buildAfterNewsKeyboard(t, market),
+  });
 }
 
 function buildIndicatorKeyboard(market, bits, modeChar, streak) {
@@ -164,17 +347,54 @@ export default {
       }
 
       const text = (update.message.text || "").trim();
-      if (text.startsWith("/start") || text.startsWith("/menu") || text.startsWith("/scan")) {
+      const repliedText = update.message.reply_to_message?.text || "";
+      const lower = text.toLowerCase();
+
+      if (lower.startsWith("/start") || lower.startsWith("/menu") || lower.startsWith("/scan")) {
         await tgApi(env, "sendMessage", {
           chat_id: chatId,
-          text: "👋 *Screener Saham IDX & US*\n\nPilih pasar yang ingin Anda scan:",
+          text: HOME_TEXT,
           parse_mode: "Markdown",
           reply_markup: buildHomeKeyboard(),
+        });
+      } else if (lower.startsWith("/berita") || lower.startsWith("/news")) {
+        // Format: /berita BBCA (Indo) atau /news AAPL (AS)
+        const arg = text.split(/\s+/)[1] || "";
+        const market = lower.startsWith("/news") ? "us" : "idx";
+        if (!arg) {
+          await tgApi(env, "sendMessage", {
+            chat_id: chatId,
+            text: market === "us" ? NEWS_PROMPT_US : NEWS_PROMPT_IDX,
+            reply_markup: { force_reply: true, input_field_placeholder: "Kode saham" },
+          });
+        } else {
+          await sendNews(env, chatId, arg, market);
+        }
+      } else if (repliedText.includes("[Berita IDX]")) {
+        await sendNews(env, chatId, text, "idx");
+      } else if (repliedText.includes("[Berita US]")) {
+        await sendNews(env, chatId, text, "us");
+      } else if (isTickerLike(text)) {
+        // Ketik kode saham langsung -> tanya pasarnya
+        const t = normalizeTicker(text);
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: `📰 Cari berita ${t} di pasar mana?`,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: "🇮🇩 Saham Indo", callback_data: `n:idx:${t}` },
+                { text: "🇺🇸 Saham AS", callback_data: `n:us:${t}` },
+              ],
+            ],
+          },
         });
       } else {
         await tgApi(env, "sendMessage", {
           chat_id: chatId,
-          text: "Ketik /start untuk memilih pasar (IDX / US) dan indikator.",
+          text:
+            "Ketik /start untuk menu scan & berita.\n" +
+            "Atau langsung: /berita BBCA (Indo) atau /news AAPL (AS).",
         });
       }
       return new Response("OK");
@@ -198,13 +418,45 @@ export default {
 
       if (data === "home") {
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
-        await tgApi(env, "editMessageText", {
+        // Kirim pesan baru (pesan berita memakai HTML, jadi lebih aman tidak di-edit)
+        await tgApi(env, "sendMessage", {
           chat_id: chatId,
-          message_id: messageId,
-          text: "👋 *Screener Saham IDX & US*\n\nPilih pasar yang ingin Anda scan:",
+          text: HOME_TEXT,
           parse_mode: "Markdown",
           reply_markup: buildHomeKeyboard(),
         });
+        return new Response("OK");
+      }
+
+      if (data === "news") {
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: "📰 *Cek Berita Saham*\n\nPilih pasar sahamnya dulu:",
+          parse_mode: "Markdown",
+          reply_markup: buildNewsMarketKeyboard(),
+        });
+        return new Response("OK");
+      }
+
+      if (data.startsWith("nm:")) {
+        const newsMarket = data.split(":")[1] === "us" ? "us" : "idx";
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: newsMarket === "us" ? NEWS_PROMPT_US : NEWS_PROMPT_IDX,
+          reply_markup: { force_reply: true, input_field_placeholder: "Kode saham" },
+        });
+        return new Response("OK");
+      }
+
+      if (data.startsWith("n:")) {
+        const [, newsMarket, ticker] = data.split(":");
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: `🔎 Mencari berita ${ticker}...`,
+        });
+        await sendNews(env, chatId, ticker, newsMarket === "us" ? "us" : "idx");
         return new Response("OK");
       }
 

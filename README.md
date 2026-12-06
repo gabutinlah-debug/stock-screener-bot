@@ -66,6 +66,19 @@ Bot otomatis untuk memindai saham Indonesia (IDX) dan Amerika Serikat (US) setia
 
 ---
 
+## Menu Interaktif di Telegram
+
+Bot interaktif berjalan di Cloudflare Worker gratis (`cloudflare-worker/worker.js`).
+
+- **`/start`**: muncul tombol **Scan Saham Indo (IDX)**, **Scan Saham AS (US)**, dan **Cek Berita Saham**.
+  - Scan: pilih indikator (MA Pullback / RSI Oversold / Volume Spike), mode AND/OR, dan min turun, lalu tekan **Jalankan Scan Sekarang**. Hasil masuk sekitar 45 detik kemudian.
+  - Cek Berita: pilih pasar, lalu ketik kode saham (contoh `BBCA` atau `AAPL`). Bot mengirim 10 berita terbaru 7 hari terakhir dari Google News.
+- **`/berita BBCA`**: langsung cek berita saham Indonesia.
+- **`/news AAPL`**: langsung cek berita saham AS.
+- Ketik kode saham saja (contoh `TLKM`): bot akan bertanya mau cari di berita Indo atau AS.
+
+---
+
 ## Cara Edit Saham, Indikator, dan Backtest
 
 - **Edit daftar saham**: Buka `idx.txt` atau `us.txt` langsung di GitHub (ikon pensil / Edit), tambah/hapus ticker per baris, lalu Commit.
