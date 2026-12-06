@@ -13,7 +13,14 @@ from data_fetcher import (
     load_universe,
     passes_liquidity_filter,
 )
-from indicators import check_global_exit, evaluate_entry, load_enabled_indicators
+from indicators import (
+    check_global_exit,
+    compute_atr,
+    compute_trade_metrics,
+    evaluate_entry,
+    load_enabled_indicators,
+    passes_signal_filters,
+)
 
 
 def load_config(config_path: str) -> dict[str, Any]:
@@ -71,7 +78,7 @@ def _simulate_ticker(
             if i < entry_bar_idx:
                 continue
 
-            should_exit, reasons, hari_berjalan, exit_close = check_global_exit(
+            should_exit, reasons, hari_berjalan, exit_close, _ = check_global_exit(
                 df=window_df,
                 signal=active_signal,
                 exit_config=exit_rules,
@@ -112,6 +119,23 @@ def _simulate_ticker(
         if not triggered:
             continue
 
+        sig_close = float(df["Close"].iloc[i])
+        sma21_val = window_df["Close"].rolling(21).mean().iloc[-1]
+        if pd.isna(sma21_val) or float(sma21_val) <= 0:
+            continue
+        risk_cfg = config.get("risk_management") or {}
+        filter_cfg = config.get("signal_filters") or {}
+        atr14 = compute_atr(window_df, period=int(risk_cfg.get("atr_period", 14)))
+        metrics = compute_trade_metrics(
+            close=sig_close,
+            sma21=float(sma21_val),
+            atr14=atr14,
+            total_fee_pct=buy_fee + sell_fee,
+            atr_sl_multiplier=float(risk_cfg.get("atr_sl_multiplier", 2.0)),
+        )
+        if not passes_signal_filters(sig_close, float(sma21_val), metrics, filter_cfg):
+            continue
+
         if execution_mode == "signal_close":
             exec_idx = i
             exec_price = float(df["Close"].iloc[exec_idx])
@@ -132,6 +156,8 @@ def _simulate_ticker(
             "signal_date_raw": current_date.strftime("%Y-%m-%d"),
             "tanggal_sinyal": exec_date.strftime("%Y-%m-%d"),
             "harga_sinyal": exec_price,
+            "sl_price": metrics["sl_price"],
+            "tp_price": metrics["tp_price"],
             "hari_berjalan": 0,
             "indikator_pemicu": triggered_names,
         }

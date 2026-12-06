@@ -1,21 +1,36 @@
-"""Bot screener saham harian IDX dan US dengan notifikasi Telegram."""
+"""Bot screener saham harian IDX dan US (mendukung cache SQLite lokal & aturan TP/SL/R:R/Skor)."""
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import yaml
 
+from cache_manager import (
+    detect_market_reference_dates,
+    load_market_from_cache,
+    update_market_cache,
+)
 from data_fetcher import (
     fetch_multiple_tickers,
     load_universe,
     passes_liquidity_filter,
 )
-from indicators import check_global_exit, evaluate_entry, load_enabled_indicators
+from indicators import (
+    check_global_exit,
+    compute_atr,
+    compute_signal_score,
+    compute_trade_metrics,
+    evaluate_entry,
+    load_enabled_indicators,
+    passes_signal_filters,
+)
+from indicators.rsi_oversold import RSIOversoldIndicator
+from indicators.volume_spike import VolumeSpikeIndicator
 from notifier import format_screener_report, send_telegram_message
-from storage import load_signals, save_signals
+from storage import append_closed_signals, load_signals, save_signals
 
 
 def load_config(config_path: str) -> dict[str, Any]:
@@ -23,15 +38,12 @@ def load_config(config_path: str) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f"File konfigurasi tidak ditemukan: {config_path}")
     with path.open("r", encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
-    return data
+        return yaml.safe_load(f) or {}
 
 
 def _resolve_path(base_dir: Path, target: str) -> str:
     p = Path(target)
-    if p.is_absolute():
-        return str(p)
-    return str((base_dir / p).resolve())
+    return str(p if p.is_absolute() else (base_dir / p).resolve())
 
 
 def _compute_down_streak(closes: pd.Series) -> int:
@@ -49,8 +61,10 @@ def run_market_screener(
     config: dict[str, Any],
     base_dir: Path,
     active_signals: dict[str, dict[str, Any]],
+    closed_records: list[dict[str, Any]],
     dry_run: bool = False,
     max_price: float = 0.0,
+    from_cache: bool = False,
 ) -> None:
     markets_cfg = config.get("markets", {}) or {}
     market_cfg = markets_cfg.get(market_key)
@@ -65,7 +79,20 @@ def run_market_screener(
     min_avg_daily_value = float(market_cfg.get("min_avg_daily_value", 0))
     liquidity_lookback = int(market_cfg.get("liquidity_lookback", 20))
     currency = str(market_cfg.get("currency", ""))
-    data_period = str((config.get("data") or {}).get("period", "2y"))
+
+    data_cfg = config.get("data") or {}
+    data_period = str(data_cfg.get("period", "2y"))
+    min_trading_days = int(data_cfg.get("min_trading_days", 252))
+    cache_db = _resolve_path(base_dir, data_cfg.get("cache_db", "cache/market_cache.sqlite"))
+
+    risk_cfg = config.get("risk_management") or {}
+    filter_cfg = config.get("signal_filters") or {}
+    total_fee_pct = float(
+        market_cfg.get("total_fee_pct", risk_cfg.get("default_total_fee_pct", 0.004))
+    )
+    atr_period = int(risk_cfg.get("atr_period", 14))
+    atr_sl_mult = float(risk_cfg.get("atr_sl_multiplier", 2.0))
+    many_signals_threshold = int(filter_cfg.get("many_signals_warning_threshold", 15))
 
     combine_mode = str(config.get("combine_mode", "AND")).upper()
     indicators = load_enabled_indicators(config)
@@ -77,32 +104,47 @@ def run_market_screener(
             "Tidak ada indikator yang berstatus enabled: true di config.yaml."
         )
 
-    # Sertakan ticker sinyal aktif untuk pasar ini meski tidak ada di file universe
+    ind_cfg = config.get("indicators") or {}
+    rsi_helper = RSIOversoldIndicator(ind_cfg.get("rsi_oversold") or {})
+    vol_helper = VolumeSpikeIndicator(ind_cfg.get("volume_spike") or {})
+
     active_market_tickers = [
         t for t, sig in active_signals.items() if sig.get("market") == market_key
     ]
     all_tickers = list(dict.fromkeys(universe + active_market_tickers))
 
-    print(
-        f"[{market_key.upper()}] Mengunduh data {len(all_tickers)} saham (period={data_period})..."
-    )
+    failed_tickers: list[str] = []
+    if from_cache and Path(cache_db).exists():
+        print(f"[{market_key.upper()}] Membaca {len(all_tickers)} saham dari cache SQLite...")
+        data_map = load_market_from_cache(cache_db, all_tickers)
+        failed_tickers = [t for t in all_tickers if t not in data_map]
+    else:
+        print(
+            f"[{market_key.upper()}] Mengunduh/update cache {len(all_tickers)} saham (period={data_period})..."
+        )
+        try:
+            data_map, failed_tickers = update_market_cache(
+                db_path=cache_db,
+                tickers=all_tickers,
+                period=data_period,
+                min_trading_days=min_trading_days,
+            )
+        except Exception:
+            data_map, failed_tickers = fetch_multiple_tickers(all_tickers, period=data_period)
 
-    data_map, failed_tickers = fetch_multiple_tickers(all_tickers, period=data_period)
-    latest_dates: list[pd.Timestamp] = [
-        pd.Timestamp(df.index[-1]) for df in data_map.values() if not df.empty
-    ]
-
+    ref_dates = detect_market_reference_dates(data_map, lookback=20)
+    ref_date_set = set(ref_dates)
     run_date = (
-        max(latest_dates).strftime("%Y-%m-%d")
-        if latest_dates
-        else datetime.utcnow().strftime("%Y-%m-%d")
+        ref_dates[-1]
+        if ref_dates
+        else datetime.now(timezone.utc).strftime("%Y-%m-%d")
     )
 
     exits: list[dict[str, Any]] = []
     new_buys: list[dict[str, Any]] = []
     active_positions_report: list[dict[str, Any]] = []
 
-    # 1. Cek exit & update hari_berjalan untuk semua sinyal aktif pasar ini
+    # 1. Cek urutan keluar posisi (TP -> SL -> 10 hari) untuk semua sinyal aktif pasar ini
     for ticker in active_market_tickers:
         signal = active_signals.get(ticker)
         if not signal:
@@ -124,26 +166,37 @@ def run_market_screener(
             )
             continue
 
-        should_exit, reasons, hari_berjalan, last_close = check_global_exit(
-            df=df,
-            signal=signal,
-            exit_config=exit_rules,
-            indicators=indicators,
+        try:
+            should_exit, reasons, hari_berjalan, last_close, exit_code = check_global_exit(
+                df=df,
+                signal=signal,
+                exit_config=exit_rules,
+                indicators=indicators,
+            )
+        except Exception:
+            continue
+
+        ret_pct = (
+            ((last_close - entry_price) / entry_price) * 100.0
+            if entry_price > 0
+            else 0.0
         )
-        ret_pct = ((last_close - entry_price) / entry_price) * 100.0 if entry_price > 0 else 0.0
 
         if should_exit:
-            exits.append(
-                {
-                    "ticker": ticker,
-                    "tanggal_sinyal": signal["tanggal_sinyal"],
-                    "harga_sinyal": entry_price,
-                    "exit_close": last_close,
-                    "return_pct": ret_pct,
-                    "hari_berjalan": hari_berjalan,
-                    "reasons": reasons,
-                }
-            )
+            exit_record = {
+                "ticker": ticker,
+                "market": market_key,
+                "tanggal_sinyal": signal["tanggal_sinyal"],
+                "tanggal_keluar": run_date,
+                "harga_sinyal": entry_price,
+                "exit_close": round(last_close, 4),
+                "return_pct": round(ret_pct, 2),
+                "hari_berjalan": hari_berjalan,
+                "exit_code": exit_code,
+                "reasons": reasons,
+            }
+            exits.append(exit_record)
+            closed_records.append(exit_record)
             del active_signals[ticker]
         else:
             signal["hari_berjalan"] = hari_berjalan
@@ -158,95 +211,114 @@ def run_market_screener(
                 }
             )
 
-    # 2. Pindai universe untuk mencari sinyal BELI baru (skip ticker yang masih aktif)
+    # 2. Pindai universe untuk sinyal BELI baru
     liquid_count = 0
     for ticker in universe:
         df = data_map.get(ticker)
-        if df is None or df.empty:
+        if df is None or df.empty or "Close" not in df.columns:
             continue
 
-        if not passes_liquidity_filter(df, min_avg_daily_value, liquidity_lookback):
-            continue
-        liquid_count += 1
+        try:
+            closes_clean = df["Close"].dropna()
+            # Tahap 1 #10: saham dengan data < 252 hari tidak ikut dipindai
+            if len(closes_clean) < min_trading_days:
+                continue
 
-        # Jangan kirim ulang sinyal beli jika ticker masih berstatus aktif
-        if ticker in active_signals:
-            continue
+            if not passes_liquidity_filter(df, min_avg_daily_value, liquidity_lookback):
+                continue
+            liquid_count += 1
 
-        # Filter batas harga maksimal jika disetel (misal < 100, < 500, < 1000)
-        if max_price > 0 and float(df["Close"].iloc[-1]) >= max_price:
-            continue
+            if ticker in active_signals:
+                continue
 
-        triggered, triggered_names, details = evaluate_entry(
-            df=df,
-            indicators=indicators,
-            combine_mode=combine_mode,
-        )
-        if not triggered:
-            continue
+            last_close = float(closes_clean.iloc[-1])
+            if max_price > 0 and last_close >= max_price:
+                continue
 
-        last_close = float(df["Close"].iloc[-1])
-        signal_date = pd.Timestamp(df.index[-1]).strftime("%Y-%m-%d")
-
-        ma_detail = details.get("ma_pullback", {})
-        if "down_streak" in ma_detail:
-            streak = int(ma_detail["down_streak"])
-        else:
-            streak = _compute_down_streak(df["Close"].dropna())
-
-        # Pastikan info rata-rata (1mgg/1bln/3bln/1thn) selalu tersedia untuk laporan Telegram
-        closes_clean = df["Close"].dropna()
-        if not ma_detail or "ma_values" not in ma_detail:
-            ma_values: dict[int, float] = {}
-            ma_above_count = 0
-            for period in (5, 21, 63, 252):
-                if len(closes_clean) >= period:
-                    val = closes_clean.rolling(period).mean().iloc[-1]
-                    if not pd.isna(val):
-                        fval = float(val)
-                        ma_values[period] = fval
-                        if last_close < fval:
-                            ma_above_count += 1
-            sma21 = ma_values.get(21)
-            dist_pct = (
-                ((last_close - sma21) / sma21) * 100.0
-                if sma21 and sma21 > 0
-                else None
+            triggered, triggered_names, details = evaluate_entry(
+                df=df,
+                indicators=indicators,
+                combine_mode=combine_mode,
             )
-            ma_detail = {
-                "ma_above_count": ma_above_count,
-                "ma_total": len(ma_values) if ma_values else 4,
-                "dist_sma21_pct": dist_pct,
-                "ma_values": ma_values,
-            }
+            if not triggered:
+                continue
 
-        signal_record = {
-            "ticker": ticker,
-            "market": market_key,
-            "tanggal_sinyal": signal_date,
-            "harga_sinyal": round(last_close, 4),
-            "hari_berjalan": 0,
-            "streak_saat_sinyal": streak,
-            "indikator_pemicu": triggered_names,
-        }
-        active_signals[ticker] = signal_record
+            sma21_val = closes_clean.rolling(21).mean().iloc[-1]
+            if pd.isna(sma21_val) or float(sma21_val) <= 0:
+                continue
+            sma21 = float(sma21_val)
 
-        new_buys.append(
-            {
-                **signal_record,
-                "ma_detail": ma_detail,
+            atr14 = compute_atr(df, period=atr_period)
+            metrics = compute_trade_metrics(
+                close=last_close,
+                sma21=sma21,
+                atr14=atr14,
+                total_fee_pct=total_fee_pct,
+                atr_sl_multiplier=atr_sl_mult,
+            )
+
+            # Tahap 1 #1 & #6: wajib Close < SMA21, potensi untung bersih 3-15%, R:R >= 1,5
+            if not passes_signal_filters(last_close, sma21, metrics, filter_cfg):
+                continue
+
+            signal_date = pd.Timestamp(closes_clean.index[-1]).strftime("%Y-%m-%d")
+            recent_dates = {
+                pd.Timestamp(d).strftime("%Y-%m-%d") for d in closes_clean.index[-25:]
             }
-        )
-        active_positions_report.append(
-            {
+            has_gap = (
+                len(ref_date_set - recent_dates) >= 2 if ref_date_set else False
+            ) or (bool(ref_dates) and signal_date < run_date)
+
+            ma_detail = details.get("ma_pullback", {})
+            streak = (
+                int(ma_detail["down_streak"])
+                if "down_streak" in ma_detail
+                else _compute_down_streak(closes_clean)
+            )
+            dist_sma21_pct = ((last_close - sma21) / sma21) * 100.0
+
+            _, rsi_info = rsi_helper.check_entry(df)
+            _, vol_info = vol_helper.check_entry(df)
+            score = compute_signal_score(
+                dist_sma21_pct=dist_sma21_pct,
+                rsi14=rsi_info.get("rsi"),
+                vol_ratio=vol_info.get("ratio"),
+                down_streak=streak,
+            )
+
+            signal_record = {
                 "ticker": ticker,
+                "market": market_key,
                 "tanggal_sinyal": signal_date,
-                "harga_sinyal": last_close,
-                "current_close": last_close,
+                "harga_sinyal": round(last_close, 4),
+                "tp_price": metrics["tp_price"],
+                "sl_price": metrics["sl_price"],
+                "net_tp_pct": metrics["net_tp_pct"],
+                "rr": metrics["rr"],
+                "score": score,
                 "hari_berjalan": 0,
-                "floating_pnl_pct": 0.0,
+                "streak_saat_sinyal": streak,
+                "indikator_pemicu": triggered_names,
+                "has_gap": has_gap,
             }
-        )
+            active_signals[ticker] = signal_record
+            new_buys.append(signal_record)
+            active_positions_report.append(
+                {
+                    "ticker": ticker,
+                    "tanggal_sinyal": signal_date,
+                    "harga_sinyal": last_close,
+                    "current_close": last_close,
+                    "hari_berjalan": 0,
+                    "floating_pnl_pct": 0.0,
+                }
+            )
+        except Exception:
+            # Error satu saham tidak menggagalkan scan saham lainnya
+            continue
+
+    # Tahap 1 #8: Urutkan sinyal beli dari skor tertinggi
+    new_buys.sort(key=lambda x: float(x.get("score", 0.0)), reverse=True)
 
     report = format_screener_report(
         market_label=market_key,
@@ -261,6 +333,7 @@ def run_market_screener(
         scanned_count=len(universe),
         liquid_count=liquid_count,
         max_price=max_price,
+        many_signals_threshold=many_signals_threshold,
     )
 
     if dry_run:
@@ -270,7 +343,7 @@ def run_market_screener(
         print(report)
         print("=" * 60 + "\n")
     else:
-        send_telegram_message(report)
+        send_telegram_message(report, parse_mode="HTML")
         print(f"[{market_key.upper()}] Laporan Telegram berhasil dikirim.")
 
 
@@ -284,20 +357,21 @@ def main() -> None:
         default="all",
         help="Pasar yang akan dipindai (idx, us, atau all).",
     )
-    parser.add_argument(
-        "--config",
-        default="config.yaml",
-        help="Path ke file config.yaml.",
-    )
+    parser.add_argument("--config", default="config.yaml", help="Path ke config.yaml.")
     parser.add_argument(
         "--signals-file",
         default="active_signals.json",
         help="Path ke file active_signals.json.",
     )
     parser.add_argument(
+        "--closed-file",
+        default="closed_signals.json",
+        help="Path ke file riwayat closed_signals.json.",
+    )
+    parser.add_argument(
         "--indicators",
         default=None,
-        help="Override daftar indikator aktif dipisahkan koma (misal: ma_pullback,rsi_oversold).",
+        help="Override daftar indikator aktif dipisahkan koma.",
     )
     parser.add_argument(
         "--combine-mode",
@@ -309,23 +383,28 @@ def main() -> None:
         "--min-down-streak",
         type=int,
         default=None,
-        help="Override min_down_streak untuk ma_pullback (1, 2, 3, ...).",
+        help="Override min_down_streak untuk ma_pullback.",
     )
     parser.add_argument(
         "--max-price",
         type=float,
         default=0.0,
-        help="Filter harga Close di bawah batas ini (0 = semua harga, misal 100, 500, 1000).",
+        help="Filter harga Close di bawah batas ini (0 = semua harga).",
+    )
+    parser.add_argument(
+        "--from-cache",
+        action="store_true",
+        help="Baca langsung dari cache SQLite lokal tanpa mengunduh ulang dari Yahoo Finance.",
     )
     parser.add_argument(
         "--no-save",
         action="store_true",
-        help="Kirim laporan Telegram tetapi jangan ubah active_signals.json (untuk scan interaktif).",
+        help="Jangan ubah active_signals.json atau closed_signals.json.",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Tampilkan pesan di terminal tanpa mengirim ke Telegram dan tanpa mengubah active_signals.json.",
+        help="Tampilkan pesan di terminal tanpa mengirim ke Telegram.",
     )
     args = parser.parse_args()
 
@@ -333,7 +412,6 @@ def main() -> None:
     base_dir = config_path.parent
     config = load_config(str(config_path))
 
-    # Terapkan override dari CLI jika diberikan (misalnya dari bot interaktif)
     if args.indicators:
         selected = {
             item.strip() for item in args.indicators.split(",") if item.strip()
@@ -352,7 +430,9 @@ def main() -> None:
             ma_cfg["min_down_streak"] = args.min_down_streak
 
     signals_path = _resolve_path(base_dir, args.signals_file)
+    closed_path = _resolve_path(base_dir, args.closed_file)
     active_signals = load_signals(signals_path)
+    closed_records: list[dict[str, Any]] = []
 
     target_markets = ["idx", "us"] if args.market == "all" else [args.market]
     for market_key in target_markets:
@@ -361,12 +441,15 @@ def main() -> None:
             config=config,
             base_dir=base_dir,
             active_signals=active_signals,
+            closed_records=closed_records,
             dry_run=args.dry_run,
             max_price=float(args.max_price or 0.0),
+            from_cache=args.from_cache,
         )
 
     if not args.dry_run and not args.no_save:
         save_signals(active_signals, signals_path)
+        append_closed_signals(closed_records, closed_path)
         print(f"Status sinyal tersimpan di {signals_path}")
     else:
         print("active_signals.json tidak diubah (--dry-run atau --no-save).")

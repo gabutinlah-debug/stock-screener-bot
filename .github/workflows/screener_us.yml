@@ -3,7 +3,6 @@ name: Screener Saham US
 on:
   schedule:
     # Senin-Jumat 21:30 UTC = Selasa-Sabtu 04:30 WIB
-    # (sehingga penutupan Jumat pasar AS ikut ter-scan pada Sabtu pagi WIB)
     - cron: '30 21 * * 1-5'
   workflow_dispatch:
 
@@ -28,24 +27,36 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Restore SQLite market cache
+        uses: actions/cache@v4
+        with:
+          path: cache/market_cache.sqlite
+          key: market-cache-us-${{ github.run_id }}
+          restore-keys: |
+            market-cache-us-
+            market-cache-
+
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Jalankan Screener US
+      - name: Update cache harian & snapshot US
+        run: python cache_updater.py --market us
+
+      - name: Jalankan Screener US dari cache
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python screener.py --market us
+        run: python screener.py --market us --from-cache
 
-      - name: Commit dan push active_signals.json jika berubah
+      - name: Commit dan push snapshot & status sinyal jika berubah
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet active_signals.json; then
-            git add active_signals.json
-            git commit -m "chore(us): update active_signals.json"
+          git add active_signals.json closed_signals.json cache/snapshot_us.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(us): update daily cache snapshot & signals"
             git pull --rebase
             git push
           else
-            echo "Tidak ada perubahan pada active_signals.json."
+            echo "Tidak ada perubahan pada snapshot/signals."
           fi

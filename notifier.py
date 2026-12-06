@@ -1,11 +1,64 @@
-"""Pembuat format laporan dan pengirim notifikasi ke Telegram."""
+"""Pembuat format laporan (format Indonesia + link TradingView) dan pengirim notifikasi Telegram."""
 
+from datetime import datetime
+import html
 import os
 from typing import Any
 
 import requests
 
 TELEGRAM_MAX_LENGTH = 4096
+
+HARI_ID = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+BULAN_ID = [
+    "",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+]
+
+
+def format_date_id(date_str: str) -> str:
+    """Ubah '2026-12-04' menjadi 'Jumat, 4 Des 2026'."""
+    try:
+        dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+        return f"{HARI_ID[dt.weekday()]}, {dt.day} {BULAN_ID[dt.month]} {dt.year}"
+    except Exception:
+        return date_str
+
+
+def format_num_id(value: float, decimals: int = 0) -> str:
+    """Format angka gaya Indonesia: pemisah ribuan '.' dan desimal ',' (misal 1.440 atau 13,8)."""
+    formatted = f"{value:,.{decimals}f}"
+    return formatted.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def format_price_id(price: float, currency: str) -> str:
+    if currency == "Rp":
+        return f"Rp {format_num_id(price, 0)}"
+    return f"{currency}{format_num_id(price, 2)}"
+
+
+def format_short_price(price: float, currency: str) -> str:
+    if currency == "Rp":
+        return format_num_id(price, 0)
+    return f"{currency}{format_num_id(price, 2)}"
+
+
+def tradingview_url(ticker: str, market_label: str) -> str:
+    short = ticker[:-3] if ticker.endswith(".JK") else ticker
+    if market_label.lower() == "idx" or ticker.endswith(".JK"):
+        return f"https://www.tradingview.com/chart/?symbol=IDX:{short}"
+    return f"https://www.tradingview.com/chart/?symbol={short}"
 
 
 def split_message(text: str, max_length: int = 4000) -> list[str]:
@@ -48,6 +101,7 @@ def send_telegram_message(
     text: str,
     token: str | None = None,
     chat_id: str | None = None,
+    parse_mode: str | None = "HTML",
     timeout: int = 20,
 ) -> bool:
     """Mengirim pesan ke Telegram Bot API (otomatis memecah pesan panjang)."""
@@ -64,23 +118,19 @@ def send_telegram_message(
     total = len(chunks)
 
     for idx, chunk in enumerate(chunks, start=1):
-        payload = {
+        payload: dict[str, Any] = {
             "chat_id": target_chat_id,
             "text": chunk if total == 1 else f"[{idx}/{total}]\n{chunk}",
             "disable_web_page_preview": True,
         }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
         resp = requests.post(url, json=payload, timeout=timeout)
         if not resp.ok:
             raise RuntimeError(
                 f"Gagal kirim Telegram (HTTP {resp.status_code}): {resp.text}"
             )
     return True
-
-
-def _format_price(price: float, currency: str) -> str:
-    if currency == "Rp":
-        return f"Rp {price:,.0f}"
-    return f"{currency}{price:,.2f}"
 
 
 def format_screener_report(
@@ -96,91 +146,110 @@ def format_screener_report(
     scanned_count: int,
     liquid_count: int,
     max_price: float = 0.0,
+    many_signals_threshold: int = 15,
+    top_limit: int = 10,
 ) -> str:
-    """Menyusun satu ringkasan pesan Telegram untuk satu kali run pasar."""
+    """Menyusun laporan Telegram ringkas gaya Indonesia (HTML + link TradingView)."""
     price_label = (
-        f"< {_format_price(max_price, currency)}" if max_price > 0 else "Semua harga"
+        f"&lt; {format_price_id(max_price, currency)}" if max_price > 0 else "Semua harga"
     )
+    ind_text = html.escape(", ".join(enabled_indicators) if enabled_indicators else "-")
+    date_header = format_date_id(run_date)
+
     lines: list[str] = [
-        f"📊 SCREENER SAHAM {market_label.upper()} ({run_date})",
-        f"Indikator aktif ({combine_mode}): {', '.join(enabled_indicators) if enabled_indicators else '-'}",
-        f"Filter harga: {price_label} | Dipindai: {scanned_count} saham | Lolos likuiditas: {liquid_count}",
+        f"📊 <b>SCREENER {market_label.upper()}</b> — Data penutupan <b>{date_header}</b>",
+        f"Indikator ({html.escape(combine_mode)}): {ind_text} | Harga: {price_label}",
+        f"Dipindai: {scanned_count} | Lolos likuiditas: {liquid_count}",
         "",
     ]
+
+    if len(new_buys) > many_signals_threshold:
+        lines.append(
+            f"⚠️ <b>Peringatan:</b> banyak sinyal serentak ({len(new_buys)} saham), pasar mungkin sedang turun."
+        )
+        lines.append("")
 
     if not new_buys and not exits:
         lines.append("ℹ️ Tidak ada sinyal hari ini (tidak ada sinyal BELI baru maupun alert JUAL).")
         lines.append("")
 
     if new_buys:
-        lines.append(f"🟢 SINYAL BELI BARU ({len(new_buys)})")
-        for item in new_buys:
-            ma_info = item.get("ma_detail") or {}
-            ma_count = ma_info.get("ma_above_count")
-            ma_total = ma_info.get("ma_total", 4)
-            ma_text = (
-                f"Di bawah {ma_count}/{ma_total} MA" if ma_count is not None else "-"
-            )
-            streak = item.get("streak_saat_sinyal", 0)
-            dist_sma21 = ma_info.get("dist_sma21_pct")
-            dist_text = f"{dist_sma21:+.2f}%" if dist_sma21 is not None else "-"
-            close_str = _format_price(float(item["harga_sinyal"]), currency)
-            pemicu = ", ".join(item.get("indikator_pemicu", []))
+        shown = new_buys[:top_limit]
+        lines.append(
+            f"🟢 <b>SINYAL BELI BARU ({len(new_buys)} saham, urutan skor tertinggi)</b>"
+        )
+        for item in shown:
+            ticker = item["ticker"]
+            short = ticker[:-3] if ticker.endswith(".JK") else ticker
+            tv_link = tradingview_url(ticker, market_label)
+            close_str = format_price_id(float(item["harga_sinyal"]), currency)
+            tp_str = format_short_price(float(item["tp_price"]), currency)
+            sl_str = format_short_price(float(item["sl_price"]), currency)
+            net_pct = format_num_id(float(item["net_tp_pct"]), 1)
+            rr_str = format_num_id(float(item["rr"]), 1)
+            streak = int(item.get("streak_saat_sinyal", 0))
+            gap_tag = " ⚠️data bolong" if item.get("has_gap") else ""
 
             lines.append(
-                f"• {item['ticker']} | Close: {close_str} | {ma_text} | "
-                f"Turun: {streak} hari | Jarak SMA21: {dist_text} | [{pemicu}]"
+                f"• <a href=\"{tv_link}\"><b>{html.escape(short)}</b></a> | "
+                f"{close_str} | turun {streak} hari | "
+                f"TP {tp_str} (+{net_pct}%) | SL {sl_str} | R:R {rr_str}{gap_tag}"
             )
 
-            ma_vals = ma_info.get("ma_values") or {}
-            avg_parts: list[str] = []
-            for period, label in ((5, "1mgg"), (21, "1bln"), (63, "3bln"), (252, "1thn")):
-                val = ma_vals.get(period)
-                if val is not None:
-                    avg_parts.append(f"{label} {_format_price(float(val), currency)}")
-            if avg_parts:
-                lines.append(f"  Rata²: {' | '.join(avg_parts)}")
+        if len(new_buys) > top_limit:
+            lines.append(
+                f"<i>...dan {len(new_buys) - top_limit} saham lainnya. Ketik /start untuk lihat halaman berikutnya &amp; Detail per saham.</i>"
+            )
         lines.append(
-            "Catatan: harga_sinyal memakai Close hari sinyal (SL/P&L mengacu ke harga ini), "
-            "namun eksekusi beli nyata umumnya terjadi di harga Open hari bursa berikutnya."
+            "<i>Catatan: harga acuan = Close hari sinyal (potensi untung sudah dikurangi biaya transaksi), eksekusi nyata umumnya di Open hari berikutnya.</i>"
         )
         lines.append("")
 
     if exits:
-        lines.append(f"🔴 ALERT JUAL / EXIT ({len(exits)})")
+        lines.append(f"🔴 <b>ALERT JUAL / EXIT ({len(exits)})</b>")
         for item in exits:
-            close_str = _format_price(float(item["exit_close"]), currency)
-            entry_str = _format_price(float(item["harga_sinyal"]), currency)
-            ret_pct = float(item["return_pct"])
-            alasan = " + ".join(item.get("reasons", []))
+            ticker = item["ticker"]
+            short = ticker[:-3] if ticker.endswith(".JK") else ticker
+            tv_link = tradingview_url(ticker, market_label)
+            close_str = format_price_id(float(item["exit_close"]), currency)
+            entry_str = format_price_id(float(item["harga_sinyal"]), currency)
+            ret_val = float(item["return_pct"])
+            ret_sign = "+" if ret_val >= 0 else ""
+            ret_str = f"{ret_sign}{format_num_id(ret_val, 1)}%"
+            code = html.escape(str(item.get("exit_code") or "Exit"))
             lines.append(
-                f"• {item['ticker']} | Close: {close_str} (dari {entry_str}) | "
-                f"Hasil: {ret_pct:+.2f}% | Hari ke-{item['hari_berjalan']} | "
-                f"Alasan: {alasan}"
+                f"• <a href=\"{tv_link}\"><b>{html.escape(short)}</b></a> | "
+                f"{close_str} (dari {entry_str}) | {ret_str} | Hari ke-{item['hari_berjalan']} | <b>{code}</b>"
             )
         lines.append("")
 
     if active_positions:
-        lines.append(f"📌 POSISI AKTIF ({len(active_positions)})")
-        for pos in active_positions:
-            entry_str = _format_price(float(pos["harga_sinyal"]), currency)
-            curr_str = _format_price(float(pos["current_close"]), currency)
-            pnl_pct = float(pos["floating_pnl_pct"])
+        lines.append(f"📌 <b>POSISI AKTIF ({len(active_positions)})</b>")
+        for pos in active_positions[:15]:
+            ticker = pos["ticker"]
+            short = ticker[:-3] if ticker.endswith(".JK") else ticker
+            curr_str = format_price_id(float(pos["current_close"]), currency)
+            pnl_val = float(pos["floating_pnl_pct"])
+            pnl_sign = "+" if pnl_val >= 0 else ""
+            pnl_str = f"{pnl_sign}{format_num_id(pnl_val, 1)}%"
             lines.append(
-                f"• {pos['ticker']} | Hari ke-{pos['hari_berjalan']} | "
-                f"Sinyal: {entry_str} -> Kini: {curr_str} | "
-                f"Floating P/L: {pnl_pct:+.2f}% (sejak {pos['tanggal_sinyal']})"
+                f"• <b>{html.escape(short)}</b> | Hari ke-{pos['hari_berjalan']} | "
+                f"Kini {curr_str} ({pnl_str})"
             )
+        if len(active_positions) > 15:
+            lines.append(f"<i>...dan {len(active_positions) - 15} posisi aktif lainnya.</i>")
         lines.append("")
     else:
-        lines.append("📌 POSISI AKTIF: Tidak ada.")
+        lines.append("📌 <b>POSISI AKTIF:</b> Tidak ada.")
         lines.append("")
 
     if failed_tickers:
+        preview = ", ".join(failed_tickers[:10])
+        more = f" (+{len(failed_tickers) - 10} lainnya)" if len(failed_tickers) > 10 else ""
         lines.append(
-            f"⚠️ Gagal/Timeout unduh data ({len(failed_tickers)}): {', '.join(failed_tickers)}"
+            f"⚠️ Gagal unduh ({len(failed_tickers)}): {html.escape(preview)}{more}"
         )
         lines.append("")
 
-    lines.append("Bukan saran investasi.")
+    lines.append("<i>Bukan saran investasi.</i>")
     return "\n".join(lines).strip()

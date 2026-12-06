@@ -27,24 +27,36 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Restore SQLite market cache
+        uses: actions/cache@v4
+        with:
+          path: cache/market_cache.sqlite
+          key: market-cache-idx-${{ github.run_id }}
+          restore-keys: |
+            market-cache-idx-
+            market-cache-
+
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Jalankan Screener IDX
+      - name: Update cache harian & snapshot IDX
+        run: python cache_updater.py --market idx
+
+      - name: Jalankan Screener IDX dari cache
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python screener.py --market idx
+        run: python screener.py --market idx --from-cache
 
-      - name: Commit dan push active_signals.json jika berubah
+      - name: Commit dan push snapshot & status sinyal jika berubah
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet active_signals.json; then
-            git add active_signals.json
-            git commit -m "chore(idx): update active_signals.json"
+          git add active_signals.json closed_signals.json cache/snapshot_idx.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(idx): update daily cache snapshot & signals"
             git pull --rebase
             git push
           else
-            echo "Tidak ada perubahan pada active_signals.json."
+            echo "Tidak ada perubahan pada snapshot/signals."
           fi

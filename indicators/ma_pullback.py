@@ -1,4 +1,4 @@
-"""Indikator utama: MA Pullback dengan filter consecutive down streak."""
+"""Indikator utama: MA Pullback dengan syarat Close < SMA21 dan consecutive down streak."""
 
 from typing import Any
 
@@ -12,7 +12,8 @@ class MAPullbackIndicator(BaseIndicator):
 
     Syarat ENTRY (semua menggunakan harga Close harian pada bar terakhir):
     a) Close < minimal `min_ma_above` (default 3) dari 4 SMA: 5, 21, 63, 252.
-    b) Close hari ini < Close hari sebelumnya minimal `min_down_streak` hari
+    b) Close < SMA 21 (wajib agar target TP = SMA 21 selalu berada di atas harga).
+    c) Close hari ini < Close hari sebelumnya minimal `min_down_streak` hari
        berturut-turut (default 1).
     """
 
@@ -23,13 +24,14 @@ class MAPullbackIndicator(BaseIndicator):
         min_ma_above: int = int(self.params.get("min_ma_above", 3))
         min_down_streak: int = int(self.params.get("min_down_streak", 1))
         reference_ma: int = int(self.params.get("reference_ma", 21))
+        require_below_sma21: bool = bool(self.params.get("require_below_sma21", True))
 
         if df is None or df.empty or "Close" not in df.columns:
             return False, {"reason": "data_kosong"}
 
         closes = df["Close"].dropna()
-        max_period = max(ma_periods) if ma_periods else 1
-        if len(closes) < max(max_period, min_down_streak + 1):
+        max_period = max(ma_periods) if ma_periods else 252
+        if len(closes) < max(max_period, min_down_streak + 1, 252):
             return False, {"reason": "bar_kurang", "bars": len(closes)}
 
         last_close = float(closes.iloc[-1])
@@ -63,7 +65,12 @@ class MAPullbackIndicator(BaseIndicator):
             ((last_close - ref_sma) / ref_sma) * 100.0 if ref_sma > 0 else 0.0
         )
 
-        triggered = (ma_above_count >= min_ma_above) and (down_streak >= min_down_streak)
+        below_sma21_ok = (last_close < ref_sma) if require_below_sma21 else True
+        triggered = (
+            (ma_above_count >= min_ma_above)
+            and below_sma21_ok
+            and (down_streak >= min_down_streak)
+        )
         detail: dict[str, Any] = {
             "ma_above_count": ma_above_count,
             "ma_total": len(ma_periods),
