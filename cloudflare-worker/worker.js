@@ -608,28 +608,50 @@ export default {
           text: "⏳ Memulai scan di GitHub Actions...",
         });
 
+        const marketLabel = market === "us" ? "🇺🇸 US" : "🇮🇩 IDX";
+        const indLabels = state.selected
+          .map((k) => INDICATOR_LABELS[k] || k)
+          .join(", ");
+        const priceLabel = formatPriceFilterLabel(market, state.maxPrice);
+
+        // Langsung hapus tombol & tampilkan status memproses agar user tahu bot sedang bekerja
+        await tgApi(env, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text:
+            `⏳ <b>Memulai scan ${marketLabel}...</b>\n` +
+            `• Indikator: ${escapeHtml(indLabels)}\n` +
+            `• Mode: ${escapeHtml(state.mode)}\n` +
+            `• Min turun: ${escapeHtml(state.streak)} hari\n` +
+            `• Filter harga: ${escapeHtml(priceLabel)}`,
+          parse_mode: "HTML",
+          reply_markup: { inline_keyboard: [] },
+        });
+
         const ghResp = await triggerGithubWorkflow(env, market, state);
         if (ghResp.status === 204 || ghResp.ok) {
-          const marketLabel = market === "us" ? "🇺🇸 US" : "🇮🇩 IDX";
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
             text:
-              `⏳ *Sedang memindai ${marketLabel}...*\n` +
-              `• Indikator: ${state.selected.join(", ")}\n` +
-              `• Mode: ${state.mode}\n` +
-              `• Min turun: ${state.streak} hari\n` +
-              `• Filter harga: ${formatPriceFilterLabel(market, state.maxPrice)}\n\n` +
+              `⏳ <b>Sedang memindai ${marketLabel}...</b>\n` +
+              `• Indikator: ${escapeHtml(indLabels)}\n` +
+              `• Mode: ${escapeHtml(state.mode)}\n` +
+              `• Min turun: ${escapeHtml(state.streak)} hari\n` +
+              `• Filter harga: ${escapeHtml(priceLabel)}\n\n` +
               `Hasil lengkap akan masuk otomatis ke chat ini dalam ~45 detik.\n` +
               `Ketik /start kapan saja untuk scan lagi.`,
-            parse_mode: "Markdown",
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [] },
           });
         } else {
           const errText = await ghResp.text();
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
-            text: `❌ Gagal memicu GitHub Actions (HTTP ${ghResp.status}).\nDetail: ${errText.slice(0, 200)}`,
+            text: `❌ Gagal memicu GitHub Actions (HTTP ${ghResp.status}).\nDetail: ${escapeHtml(errText.slice(0, 200))}`,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [] },
           });
         }
         return new Response("OK");
