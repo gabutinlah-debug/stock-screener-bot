@@ -189,11 +189,31 @@ def run_market_screener(
         else:
             streak = _compute_down_streak(df["Close"].dropna())
 
-        # Jika ma_pullback tidak aktif, tetap hitung info MA agar laporan informatif
-        if not ma_detail and len(df["Close"].dropna()) >= 21:
-            sma21 = float(df["Close"].dropna().rolling(21).mean().iloc[-1])
-            dist_pct = ((last_close - sma21) / sma21) * 100.0 if sma21 > 0 else 0.0
-            ma_detail = {"dist_sma21_pct": dist_pct}
+        # Pastikan info rata-rata (1mgg/1bln/3bln/1thn) selalu tersedia untuk laporan Telegram
+        closes_clean = df["Close"].dropna()
+        if not ma_detail or "ma_values" not in ma_detail:
+            ma_values: dict[int, float] = {}
+            ma_above_count = 0
+            for period in (5, 21, 63, 252):
+                if len(closes_clean) >= period:
+                    val = closes_clean.rolling(period).mean().iloc[-1]
+                    if not pd.isna(val):
+                        fval = float(val)
+                        ma_values[period] = fval
+                        if last_close < fval:
+                            ma_above_count += 1
+            sma21 = ma_values.get(21)
+            dist_pct = (
+                ((last_close - sma21) / sma21) * 100.0
+                if sma21 and sma21 > 0
+                else None
+            )
+            ma_detail = {
+                "ma_above_count": ma_above_count,
+                "ma_total": len(ma_values) if ma_values else 4,
+                "dist_sma21_pct": dist_pct,
+                "ma_values": ma_values,
+            }
 
         signal_record = {
             "ticker": ticker,

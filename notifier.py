@@ -114,7 +114,9 @@ def format_screener_report(
             ma_info = item.get("ma_detail") or {}
             ma_count = ma_info.get("ma_above_count")
             ma_total = ma_info.get("ma_total", 4)
-            ma_text = f"{ma_count}/{ma_total} MA di atas harga" if ma_count is not None else "-"
+            ma_text = (
+                f"Di bawah {ma_count}/{ma_total} MA" if ma_count is not None else "-"
+            )
             streak = item.get("streak_saat_sinyal", 0)
             dist_sma21 = ma_info.get("dist_sma21_pct")
             dist_text = f"{dist_sma21:+.2f}%" if dist_sma21 is not None else "-"
@@ -123,9 +125,17 @@ def format_screener_report(
 
             lines.append(
                 f"• {item['ticker']} | Close: {close_str} | {ma_text} | "
-                f"Streak turun: {streak} hari | Jarak SMA21: {dist_text} | "
-                f"Pemicu: [{pemicu}]"
+                f"Turun: {streak} hari | Jarak SMA21: {dist_text} | [{pemicu}]"
             )
+
+            ma_vals = ma_info.get("ma_values") or {}
+            avg_parts: list[str] = []
+            for period, label in ((5, "1mgg"), (21, "1bln"), (63, "3bln"), (252, "1thn")):
+                val = ma_vals.get(period)
+                if val is not None:
+                    avg_parts.append(f"{label} {_format_price(float(val), currency)}")
+            if avg_parts:
+                lines.append(f"  Rata²: {' | '.join(avg_parts)}")
         lines.append(
             "Catatan: harga_sinyal memakai Close hari sinyal (SL/P&L mengacu ke harga ini), "
             "namun eksekusi beli nyata umumnya terjadi di harga Open hari bursa berikutnya."
