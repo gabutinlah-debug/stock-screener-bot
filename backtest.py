@@ -15,11 +15,8 @@ from data_fetcher import (
 )
 from indicators import (
     check_global_exit,
-    compute_atr,
-    compute_trade_metrics,
     evaluate_entry,
     load_enabled_indicators,
-    passes_signal_filters,
 )
 
 
@@ -123,17 +120,12 @@ def _simulate_ticker(
         sma21_val = window_df["Close"].rolling(21).mean().iloc[-1]
         if pd.isna(sma21_val) or float(sma21_val) <= 0:
             continue
-        risk_cfg = config.get("risk_management") or {}
-        filter_cfg = config.get("signal_filters") or {}
-        atr14 = compute_atr(window_df, period=int(risk_cfg.get("atr_period", 14)))
-        metrics = compute_trade_metrics(
-            close=sig_close,
-            sma21=float(sma21_val),
-            atr14=atr14,
-            total_fee_pct=buy_fee + sell_fee,
-            atr_sl_multiplier=float(risk_cfg.get("atr_sl_multiplier", 2.0)),
+        require_below = bool(
+            ((config.get("indicators") or {}).get("ma_pullback") or {}).get(
+                "require_below_sma21", True
+            )
         )
-        if not passes_signal_filters(sig_close, float(sma21_val), metrics, filter_cfg):
+        if require_below and sig_close >= float(sma21_val):
             continue
 
         if execution_mode == "signal_close":
@@ -156,8 +148,6 @@ def _simulate_ticker(
             "signal_date_raw": current_date.strftime("%Y-%m-%d"),
             "tanggal_sinyal": exec_date.strftime("%Y-%m-%d"),
             "harga_sinyal": exec_price,
-            "sl_price": metrics["sl_price"],
-            "tp_price": metrics["tp_price"],
             "hari_berjalan": 0,
             "indikator_pemicu": triggered_names,
         }

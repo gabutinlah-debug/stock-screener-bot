@@ -20,12 +20,9 @@ from data_fetcher import (
 )
 from indicators import (
     check_global_exit,
-    compute_atr,
     compute_signal_score,
-    compute_trade_metrics,
     evaluate_entry,
     load_enabled_indicators,
-    passes_signal_filters,
 )
 from indicators.rsi_oversold import RSIOversoldIndicator
 from indicators.volume_spike import VolumeSpikeIndicator
@@ -85,14 +82,14 @@ def run_market_screener(
     min_trading_days = int(data_cfg.get("min_trading_days", 252))
     cache_db = _resolve_path(base_dir, data_cfg.get("cache_db", "cache/market_cache.sqlite"))
 
-    risk_cfg = config.get("risk_management") or {}
-    filter_cfg = config.get("signal_filters") or {}
-    total_fee_pct = float(
-        market_cfg.get("total_fee_pct", risk_cfg.get("default_total_fee_pct", 0.004))
+    display_cfg = config.get("display") or {}
+    many_signals_threshold = int(display_cfg.get("many_signals_warning_threshold", 15))
+    require_below_sma21 = bool(
+        ((config.get("indicators") or {}).get("ma_pullback") or {}).get(
+            "require_below_sma21", True
+        )
     )
-    atr_period = int(risk_cfg.get("atr_period", 14))
-    atr_sl_mult = float(risk_cfg.get("atr_sl_multiplier", 2.0))
-    many_signals_threshold = int(filter_cfg.get("many_signals_warning_threshold", 15))
+    stop_loss_pct = float((config.get("exit_rules") or {}).get("stop_loss_pct", 0.07))
 
     combine_mode = str(config.get("combine_mode", "AND")).upper()
     indicators = load_enabled_indicators(config)
@@ -248,18 +245,13 @@ def run_market_screener(
                 continue
             sma21 = float(sma21_val)
 
-            atr14 = compute_atr(df, period=atr_period)
-            metrics = compute_trade_metrics(
-                close=last_close,
-                sma21=sma21,
-                atr14=atr14,
-                total_fee_pct=total_fee_pct,
-                atr_sl_multiplier=atr_sl_mult,
-            )
-
-            # Tahap 1 #1 & #6: wajib Close < SMA21, potensi untung bersih 3-15%, R:R >= 1,5
-            if not passes_signal_filters(last_close, sma21, metrics, filter_cfg):
+            # Wajib Close < SMA21 agar target kembali ke rata-rata 21 hari selalu di atas harga
+            if require_below_sma21 and last_close >= sma21:
                 continue
+
+            tp_price = round(sma21, 4)
+            sl_price = round(last_close * (1.0 - stop_loss_pct), 4)
+            tp_pct = round(((sma21 - last_close) / last_close) * 100.0, 2)
 
             signal_date = pd.Timestamp(closes_clean.index[-1]).strftime("%Y-%m-%d")
             recent_dates = {
@@ -291,10 +283,9 @@ def run_market_screener(
                 "market": market_key,
                 "tanggal_sinyal": signal_date,
                 "harga_sinyal": round(last_close, 4),
-                "tp_price": metrics["tp_price"],
-                "sl_price": metrics["sl_price"],
-                "net_tp_pct": metrics["net_tp_pct"],
-                "rr": metrics["rr"],
+                "tp_price": tp_price,
+                "sl_price": sl_price,
+                "tp_pct": tp_pct,
                 "score": score,
                 "hari_berjalan": 0,
                 "streak_saat_sinyal": streak,

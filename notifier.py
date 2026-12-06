@@ -185,15 +185,14 @@ def format_screener_report(
             close_str = format_price_id(float(item["harga_sinyal"]), currency)
             tp_str = format_short_price(float(item["tp_price"]), currency)
             sl_str = format_short_price(float(item["sl_price"]), currency)
-            net_pct = format_num_id(float(item["net_tp_pct"]), 1)
-            rr_str = format_num_id(float(item["rr"]), 1)
+            tp_pct = format_num_id(float(item.get("tp_pct", 0.0)), 1)
             streak = int(item.get("streak_saat_sinyal", 0))
             gap_tag = " ⚠️data bolong" if item.get("has_gap") else ""
 
             lines.append(
                 f"• <a href=\"{tv_link}\"><b>{html.escape(short)}</b></a> | "
                 f"{close_str} | turun {streak} hari | "
-                f"TP {tp_str} (+{net_pct}%) | SL {sl_str} | R:R {rr_str}{gap_tag}"
+                f"SMA21 {tp_str} (+{tp_pct}%) | SL -7% {sl_str}{gap_tag}"
             )
 
         if len(new_buys) > top_limit:
@@ -201,7 +200,7 @@ def format_screener_report(
                 f"<i>...dan {len(new_buys) - top_limit} saham lainnya. Ketik /start untuk lihat halaman berikutnya &amp; Detail per saham.</i>"
             )
         lines.append(
-            "<i>Catatan: harga acuan = Close hari sinyal (potensi untung sudah dikurangi biaya transaksi), eksekusi nyata umumnya di Open hari berikutnya.</i>"
+            "<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Harga acuan = Close hari sinyal, eksekusi nyata umumnya di Open hari berikutnya.</i>"
         )
         lines.append("")
 

@@ -1,6 +1,7 @@
 // Cloudflare Worker untuk Bot Telegram Interaktif Screener Saham IDX & US
-// Membaca cache snapshot harian (< 1 detik!), lengkap dengan pagination, Detail per saham,
-// tombol pindah AND/OR cepat, link TradingView, dan Cek Berita Saham.
+// Membaca cache snapshot harian (< 1 detik!), tanpa filter TP/SL/R:R ketat:
+// Aturan beli: Close < SMA 21 & indikator aktif (MA Pullback = di bawah >=3 dari 4 MA & turun >=1/2/3 hari)
+// Aturan jual: kembali ke SMA 21, ATAU maks 10 hari bursa, ATAU stop loss -7%
 //
 // Secrets/Variables di Cloudflare Worker Settings -> Variables and Secrets:
 // - TELEGRAM_TOKEN   : Token bot dari @BotFather
@@ -38,7 +39,7 @@ const BULAN_ID = [
 const SNAPSHOT_CACHE = new Map();
 const SNAPSHOT_TTL_MS = 60 * 1000;
 
-function decodeState(mask, modeChar, streakStr, maxPriceStr, fltStr) {
+function decodeState(mask, modeChar, streakStr, maxPriceStr) {
   const bits = (mask || "100").padEnd(3, "0").slice(0, 3);
   const selected = INDICATOR_KEYS.filter((_, idx) => bits[idx] === "1");
   const mode = modeChar === "O" ? "OR" : "AND";
@@ -46,7 +47,6 @@ function decodeState(mask, modeChar, streakStr, maxPriceStr, fltStr) {
   const maxPrice = PRICE_OPTIONS.includes(String(maxPriceStr || "0"))
     ? String(maxPriceStr || "0")
     : "0";
-  const flt = fltStr === "0" ? "0" : "1";
   return {
     bits,
     selected,
@@ -54,8 +54,6 @@ function decodeState(mask, modeChar, streakStr, maxPriceStr, fltStr) {
     modeChar: mode === "OR" ? "O" : "A",
     streak,
     maxPrice,
-    flt,
-    filterOn: flt === "1",
   };
 }
 
@@ -123,8 +121,8 @@ function buildHomeKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:1:0:1" },
-        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:1:0:1" },
+        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:1:0" },
+        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:1:0" },
       ],
       [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
     ],
@@ -192,7 +190,7 @@ function formatWib(dateStr) {
 }
 
 // ============================================================================
-// CACHE SNAPSHOT & EVALUASI SINYAL INSTAN (TAHAP 1, 2, 3)
+// CACHE SNAPSHOT & EVALUASI SINYAL INSTAN (ATURAN AWAL + SORTING SKOR)
 // ============================================================================
 
 async function fetchSnapshot(env, market) {
@@ -226,10 +224,10 @@ function evaluateStock(stock, state, settings) {
   const sma21 = Number(stock.m21);
   if (!close || !sma21 || close <= 0 || sma21 <= 0) return null;
 
-  // Tahap 1 #1: wajib Close < SMA 21
+  // Syarat wajib: Close harus di bawah SMA 21
   if (close >= sma21) return null;
 
-  // Filter batas harga
+  // Filter batas harga opsional
   const maxPrice = Number(state.maxPrice || 0);
   if (maxPrice > 0 && close >= maxPrice) return null;
 
@@ -249,27 +247,13 @@ function evaluateStock(stock, state, settings) {
   const passesOr = triggered.length > 0;
   if (!passesAnd && !passesOr) return null;
 
-  // Hitung TP, SL (2x ATR14), potensi untung bersih, dan R:R
-  const fee = Number(settings.total_fee_pct ?? 0.004);
-  const atrMult = Number(settings.atr_sl_multiplier ?? 2.0);
+  // Target kembali ke SMA 21 & Stop Loss -7%
+  const slPct = Number(settings.stop_loss_pct ?? 0.07);
   const tp = sma21;
-  const grossTpPct = ((tp - close) / close) * 100.0;
-  const netTpPct = grossTpPct - fee * 100.0;
-  const atr = stock.atr !== null && stock.atr !== undefined ? Number(stock.atr) : null;
-  const sl = atr && atr > 0 ? Math.max(0.01, close - atrMult * atr) : Math.max(0.01, close * 0.93);
-  const risk = close - sl;
-  const reward = tp - close;
-  const rr = risk > 0 && reward > 0 ? reward / risk : 0;
+  const tpPct = ((tp - close) / close) * 100.0;
+  const sl = Math.max(0.01, close * (1.0 - slPct));
 
-  // Tahap 1 #6: Filter kualitas sinyal (3-15% net profit & R:R >= 1,5) — bisa On/Off dari tombol Telegram
-  if (state.filterOn && settings.filters_enabled !== false) {
-    const minNet = Number(settings.min_net_profit_pct ?? 3.0);
-    const maxNet = Number(settings.max_net_profit_pct ?? 15.0);
-    const minRr = Number(settings.min_rr ?? 1.5);
-    if (netTpPct < minNet || netTpPct > maxNet || rr < minRr) return null;
-  }
-
-  // Tahap 1 #8: Skor untuk mengurutkan (jarak ke SMA21, RSI rendah, volume spike, streak turun)
+  // Skor untuk mengurutkan hasil dari yang paling menarik
   const distSma21Pct = ((close - sma21) / sma21) * 100.0;
   let score = Math.min(Math.max(0, -distSma21Pct), 15.0) * 2.0;
   if (stock.rsi !== null && stock.rsi !== undefined) {
@@ -283,9 +267,8 @@ function evaluateStock(stock, state, settings) {
   return {
     ...stock,
     tp,
+    tpPct,
     sl,
-    netTpPct,
-    rr,
     distSma21Pct,
     score: Math.round(score * 100) / 100,
     triggered,
@@ -336,12 +319,11 @@ function buildScanResultView(snapshot, market, state, page) {
   const dateHeader = formatDateId(snapshot.as_of_date);
   const flag = market === "us" ? "🇺🇸" : "🇮🇩";
 
-  const fltStatus = state.filterOn ? "ON (3–15% &amp; R:R ≥1,5)" : "OFF";
   const lines = [
     `📊 <b>SCREENER ${flag} ${market.toUpperCase()}</b>`,
     `Data penutupan <b>${escapeHtml(dateHeader)}</b>`,
     `Indikator (<b>${state.mode}</b>): ${escapeHtml(indLabels)} | Harga: ${escapeHtml(formatPriceFilterLabel(market, state.maxPrice))}`,
-    `Filter TP/R:R: <b>${fltStatus}</b> | Dipindai: ${snapshot.valid_count}/${snapshot.total_universe} | Likuid: ${snapshot.liquid_count}`,
+    `Dipindai: ${snapshot.valid_count}/${snapshot.total_universe} (&gt;=252 hari) | Likuid: ${snapshot.liquid_count}`,
     "",
   ];
 
@@ -353,14 +335,8 @@ function buildScanResultView(snapshot, market, state, page) {
   }
 
   if (total === 0) {
-    lines.push(
-      state.filterOn
-        ? "ℹ️ Tidak ada saham yang lolos filter TP (3–15%) / R:R (≥1,5) saat ini."
-        : "ℹ️ Tidak ada saham yang lolos kriteria indikator saat ini."
-    );
-    if (state.filterOn) {
-      lines.push("💡 Tekan tombol <b>Filter TP/R:R: ON</b> di bawah untuk mematikan filter ketat dan melihat semua saham yang lolos indikator.");
-    } else if (state.mode === "AND" && orCount > 0) {
+    lines.push("ℹ️ Tidak ada saham yang lolos kriteria indikator saat ini.");
+    if (state.mode === "AND" && orCount > 0) {
       lines.push(`💡 Coba tekan tombol pindah ke mode <b>OR (${orCount} saham)</b> di bawah.`);
     }
   } else {
@@ -373,13 +349,11 @@ function buildScanResultView(snapshot, market, state, page) {
       const closeStr = formatPriceId(it.c, currency);
       const tpStr = formatShortPrice(it.tp, currency);
       const slStr = formatShortPrice(it.sl, currency);
-      const netSign = it.netTpPct >= 0 ? "+" : "";
-      const netStr = formatNumId(it.netTpPct, 1);
-      const rrStr = formatNumId(it.rr, 1);
+      const tpPctStr = formatNumId(it.tpPct, 1);
       const gapTag = it.gap ? " ⚠️bolong" : "";
       lines.push(
         `${rank}. <a href="${tv}"><b>${escapeHtml(it.s)}</b></a> | ${closeStr} | ` +
-          `turun ${it.ds} hari | TP ${tpStr} (${netSign}${netStr}%) | SL ${slStr} | R:R ${rrStr}${gapTag}`
+          `turun ${it.ds} hari | SMA21 ${tpStr} (+${tpPctStr}%) | SL -7% ${slStr}${gapTag}`
       );
     });
   }
@@ -389,16 +363,15 @@ function buildScanResultView(snapshot, market, state, page) {
     lines.push(`<i>Catatan: ${snapshot.gap_count} saham di cache punya data bolong (ditandai ⚠️bolong jika lolos).</i>`);
   }
   lines.push("");
-  lines.push("<i>Klik nama saham untuk grafik TradingView, atau tekan tombol Detail di bawah. Bukan saran investasi.</i>");
+  lines.push("<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik nama saham untuk grafik TradingView. Bukan saran investasi.</i>");
 
-  // Susun keyboard: tombol Detail per saham (maks 5/baris), pagination, pindah AND/OR, toggle Filter TP/R:R, ubah filter
   const kb = [];
 
   for (let i = 0; i < pageItems.length; i += 5) {
     kb.push(
       pageItems.slice(i, i + 5).map((it) => ({
         text: `🔍 ${it.s}`,
-        callback_data: `d:${market}:${it.s}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${state.flt}:${safePage}`,
+        callback_data: `d:${market}:${it.s}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${safePage}`,
       }))
     );
   }
@@ -408,44 +381,32 @@ function buildScanResultView(snapshot, market, state, page) {
     if (safePage > 0) {
       nav.push({
         text: "⬅️ Sebelumnya",
-        callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${state.flt}:${safePage - 1}`,
+        callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${safePage - 1}`,
       });
     }
     if (safePage + 1 < totalPages) {
       nav.push({
         text: "Lihat selanjutnya ➡️",
-        callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${state.flt}:${safePage + 1}`,
+        callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${safePage + 1}`,
       });
     }
     if (nav.length > 0) kb.push(nav);
   }
 
-  // Tahap 3 #6: Tombol cepat pindah mode AND/OR dengan jumlah lolos di tiap mode
   const otherModeChar = state.mode === "OR" ? "A" : "O";
   const andTag = state.mode === "AND" ? "✅ AND" : "AND";
   const orTag = state.mode === "OR" ? "✅ OR" : "OR";
   kb.push([
     {
       text: `🔀 ${andTag}: ${andCount} saham | ${orTag}: ${orCount} saham`,
-      callback_data: `p:${market}:${state.bits}:${otherModeChar}:${state.streak}:${state.maxPrice}:${state.flt}:0`,
-    },
-  ]);
-
-  // Tombol cepat On/Off Filter TP (3-15%) & R:R (>=1,5)
-  const nextFlt = state.filterOn ? "0" : "1";
-  kb.push([
-    {
-      text: state.filterOn
-        ? "✅ Filter TP/R:R: ON (klik untuk matikan)"
-        : "⬜ Filter TP/R:R: OFF (klik untuk aktifkan)",
-      callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${nextFlt}:0`,
+      callback_data: `p:${market}:${state.bits}:${otherModeChar}:${state.streak}:${state.maxPrice}:0`,
     },
   ]);
 
   kb.push([
     {
       text: "⚙️ Ubah Filter",
-      callback_data: `m:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${state.flt}`,
+      callback_data: `m:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}`,
     },
     { text: "🏠 Menu Utama", callback_data: "home" },
   ]);
@@ -469,7 +430,7 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
           [
             {
               text: "⬅️ Kembali ke daftar",
-              callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${state.flt}:${backPage}`,
+              callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streak}:${state.maxPrice}:${backPage}`,
             },
           ],
         ],
@@ -479,14 +440,9 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
 
   const close = Number(stock.c);
   const tp = Number(stock.m21);
-  const fee = Number(settings.total_fee_pct ?? 0.004);
-  const atrMult = Number(settings.atr_sl_multiplier ?? 2.0);
-  const atr = stock.atr !== null && stock.atr !== undefined ? Number(stock.atr) : null;
-  const sl = atr && atr > 0 ? Math.max(0.01, close - atrMult * atr) : Math.max(0.01, close * 0.93);
-  const netTpPct = ((tp - close) / close - fee) * 100.0;
-  const risk = close - sl;
-  const reward = tp - close;
-  const rr = risk > 0 && reward > 0 ? reward / risk : 0;
+  const slPct = Number(settings.stop_loss_pct ?? 0.07);
+  const sl = Math.max(0.01, close * (1.0 - slPct));
+  const tpPct = ((tp - close) / close) * 100.0;
   const tv = tradingViewUrl(stock.s, market);
 
   const lines = [
@@ -494,9 +450,9 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
     `Data terakhir: <b>${escapeHtml(formatDateId(stock.d))}</b>${stock.gap ? " ⚠️ <i>(ada data bolong)</i>" : ""}`,
     "",
     `• Close terakhir: <b>${formatPriceId(close, currency)}</b>`,
-    `• Target TP (SMA 21): <b>${formatPriceId(tp, currency)}</b> (+${formatNumId(netTpPct, 1)}% bersih setelah fee ${formatNumId(fee * 100, 1)}%)`,
-    `• Stop Loss (2×ATR14): <b>${formatPriceId(sl, currency)}</b>${atr ? ` (ATR14: ${formatShortPrice(atr, currency)})` : ""}`,
-    `• Risk:Reward (R:R): <b>${formatNumId(rr, 2)}</b>`,
+    `• Target kembali ke SMA 21: <b>${formatPriceId(tp, currency)}</b> (+${formatNumId(tpPct, 1)}%)`,
+    `• Stop Loss (-7%): <b>${formatPriceId(sl, currency)}</b>`,
+    `• Batas tahan maksimal: <b>10 hari bursa</b>`,
     "",
     `📈 <b>Rata-rata Harga (MA):</b>`,
     `• 1 minggu (SMA 5): ${formatPriceId(stock.m5, currency)}`,
@@ -717,10 +673,9 @@ async function sendNews(env, chatId, ticker, market) {
 // MENU FILTER & TELEGRAM API
 // ============================================================================
 
-function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0", flt = "1") {
+function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0") {
   const modeLabel = modeChar === "O" ? "OR" : "AND";
   const nextModeChar = modeChar === "O" ? "A" : "O";
-  const nextFlt = flt === "1" ? "0" : "1";
 
   const rows = INDICATOR_KEYS.map((key, idx) => {
     const checked = bits[idx] === "1" ? "✅" : "⬜";
@@ -728,7 +683,7 @@ function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0", 
     return [
       {
         text: `${checked} ${INDICATOR_LABELS[key]}`,
-        callback_data: `m:${market}:${toggled}:${modeChar}:${streak}:${maxPrice}:${flt}`,
+        callback_data: `m:${market}:${toggled}:${modeChar}:${streak}:${maxPrice}`,
       },
     ];
   });
@@ -736,24 +691,17 @@ function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0", 
   rows.push([
     {
       text: `🔀 Mode: ${modeLabel}`,
-      callback_data: `m:${market}:${bits}:${nextModeChar}:${streak}:${maxPrice}:${flt}`,
+      callback_data: `m:${market}:${bits}:${nextModeChar}:${streak}:${maxPrice}`,
     },
     {
       text: `📉 Min Turun: ${streak} hari`,
-      callback_data: `m:${market}:${bits}:${modeChar}:${nextStreak(streak)}:${maxPrice}:${flt}`,
-    },
-  ]);
-
-  rows.push([
-    {
-      text: flt === "1" ? "✅ Filter TP (3–15%) & R:R (≥1,5): ON" : "⬜ Filter TP (3–15%) & R:R (≥1,5): OFF",
-      callback_data: `m:${market}:${bits}:${modeChar}:${streak}:${maxPrice}:${nextFlt}`,
+      callback_data: `m:${market}:${bits}:${modeChar}:${nextStreak(streak)}:${maxPrice}`,
     },
   ]);
 
   const priceBtn = (val) => ({
     text: `${maxPrice === val ? "✅ " : ""}${formatPriceFilterLabel(market, val)}`,
-    callback_data: `m:${market}:${bits}:${modeChar}:${streak}:${val}:${flt}`,
+    callback_data: `m:${market}:${bits}:${modeChar}:${streak}:${val}`,
   });
 
   rows.push([priceBtn("0"), priceBtn("100")]);
@@ -762,7 +710,7 @@ function buildIndicatorKeyboard(market, bits, modeChar, streak, maxPrice = "0", 
   rows.push([
     {
       text: "🚀 Jalankan Scan Sekarang",
-      callback_data: `p:${market}:${bits}:${modeChar}:${streak}:${maxPrice}:${flt}:0`,
+      callback_data: `p:${market}:${bits}:${modeChar}:${streak}:${maxPrice}:0`,
     },
   ]);
 
@@ -780,11 +728,10 @@ function buildIndicatorPrompt(market, state) {
 
   return (
     `📊 <b>Screener ${marketTitle}</b>\n\n` +
-    `Pilih indikator &amp; filter lalu tekan <b>Jalankan Scan Sekarang</b> (hasil muncul dalam beberapa detik dari cache harian):\n` +
+    `Pilih indikator &amp; batas harga lalu tekan <b>Jalankan Scan Sekarang</b> (hasil muncul dalam beberapa detik dari cache harian):\n` +
     `• Indikator aktif: ${escapeHtml(activeText)}\n` +
     `• Mode gabungan: <b>${state.mode}</b>\n` +
     `• Min turun beruntun (MA Pullback): <b>${state.streak} hari</b>\n` +
-    `• Filter TP (3–15%) &amp; R:R (≥1,5): <b>${state.filterOn ? "ON" : "OFF"}</b>\n` +
     `• Filter harga: <b>${escapeHtml(formatPriceFilterLabel(market, state.maxPrice))}</b>`
   );
 }
@@ -821,7 +768,6 @@ export default {
 
     const allowedId = String(env.ALLOWED_CHAT_ID || "").trim();
 
-    // 1. Pesan teks
     if (update.message && update.message.chat) {
       const chatId = String(update.message.chat.id);
       if (allowedId && chatId !== allowedId) {
@@ -884,7 +830,6 @@ export default {
       return new Response("OK");
     }
 
-    // 2. Callback query (tombol inline)
     if (update.callback_query) {
       const cq = update.callback_query;
       const chatId = String(cq.message?.chat?.id || cq.from?.id || "");
@@ -948,10 +893,9 @@ export default {
       const parts = data.split(":");
       const action = parts[0];
 
-      // Menu filter: m:<market>:<bits>:<mode>:<streak>:<maxPrice>:<flt>
       if (action === "m") {
         const market = parts[1] === "us" ? "us" : "idx";
-        const state = decodeState(parts[2], parts[3], parts[4], parts[5], parts[6]);
+        const state = decodeState(parts[2], parts[3], parts[4], parts[5]);
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
         await tgApi(env, "editMessageText", {
           chat_id: chatId,
@@ -963,18 +907,16 @@ export default {
             state.bits,
             state.modeChar,
             state.streak,
-            state.maxPrice,
-            state.flt
+            state.maxPrice
           ),
         });
         return new Response("OK");
       }
 
-      // Hasil scan instan & pagination: p:<market>:<bits>:<mode>:<streak>:<maxPrice>:<flt>:<page>
       if (action === "p") {
         const market = parts[1] === "us" ? "us" : "idx";
-        const state = decodeState(parts[2], parts[3], parts[4], parts[5], parts[6]);
-        const page = Number(parts[7] || 0);
+        const state = decodeState(parts[2], parts[3], parts[4], parts[5]);
+        const page = Number(parts[6] || 0);
 
         if (state.selected.length === 0) {
           await tgApi(env, "answerCallbackQuery", {
@@ -1013,12 +955,11 @@ export default {
         return new Response("OK");
       }
 
-      // Detail saham: d:<market>:<shortCode>:<bits>:<mode>:<streak>:<maxPrice>:<flt>:<backPage>
       if (action === "d") {
         const market = parts[1] === "us" ? "us" : "idx";
         const shortCode = parts[2];
-        const state = decodeState(parts[3], parts[4], parts[5], parts[6], parts[7]);
-        const backPage = Number(parts[8] || 0);
+        const state = decodeState(parts[3], parts[4], parts[5], parts[6]);
+        const backPage = Number(parts[7] || 0);
 
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
         try {

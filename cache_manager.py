@@ -12,7 +12,6 @@ import pandas as pd
 import yfinance as yf
 
 from data_fetcher import _clean_ohlcv, fetch_ticker_data, passes_liquidity_filter
-from indicators import compute_atr
 from indicators.rsi_oversold import RSIOversoldIndicator
 from indicators.volume_spike import VolumeSpikeIndicator
 
@@ -301,16 +300,11 @@ def build_market_snapshot(
     min_avg_val = float(market_cfg.get("min_avg_daily_value", 0))
     liq_lookback = int(market_cfg.get("liquidity_lookback", 20))
     currency = str(market_cfg.get("currency", ""))
-    risk_cfg = config.get("risk_management") or {}
-    filter_cfg = config.get("signal_filters") or {}
+    exit_cfg = config.get("exit_rules") or {}
+    display_cfg = config.get("display") or {}
     ind_cfg = config.get("indicators") or {}
 
-    total_fee_pct = float(
-        market_cfg.get("total_fee_pct", risk_cfg.get("default_total_fee_pct", 0.004))
-    )
-    atr_period = int(risk_cfg.get("atr_period", 14))
-    atr_mult = float(risk_cfg.get("atr_sl_multiplier", 2.0))
-
+    stop_loss_pct = float(exit_cfg.get("stop_loss_pct", 0.07))
     rsi_ind = RSIOversoldIndicator(ind_cfg.get("rsi_oversold") or {})
     vol_ind = VolumeSpikeIndicator(ind_cfg.get("volume_spike") or {})
 
@@ -363,7 +357,6 @@ def build_market_snapshot(
                 else:
                     break
 
-            atr14 = compute_atr(df, period=atr_period)
             _, rsi_info = rsi_ind.check_entry(df)
             rsi14 = rsi_info.get("rsi")
             _, vol_info = vol_ind.check_entry(df)
@@ -386,7 +379,6 @@ def build_market_snapshot(
                     "m252": round(sma252, 4),
                     "mb": ma_below,
                     "ds": down_streak,
-                    "atr": round(atr14, 4) if atr14 is not None else None,
                     "rsi": round(float(rsi14), 2) if rsi14 is not None else None,
                     "vr": round(float(vol_ratio), 2) if vol_ratio is not None else None,
                     "liq": is_liquid,
@@ -409,17 +401,12 @@ def build_market_snapshot(
         "gap_count": gap_count,
         "failed_tickers": failed_tickers,
         "settings": {
-            "total_fee_pct": total_fee_pct,
-            "atr_sl_multiplier": atr_mult,
+            "stop_loss_pct": stop_loss_pct,
             "rsi_threshold": float((ind_cfg.get("rsi_oversold") or {}).get("threshold", 35)),
             "vol_multiplier": float((ind_cfg.get("volume_spike") or {}).get("multiplier", 1.5)),
             "min_ma_above": int((ind_cfg.get("ma_pullback") or {}).get("min_ma_above", 3)),
-            "filters_enabled": bool(filter_cfg.get("enabled", True)),
-            "min_net_profit_pct": float(filter_cfg.get("min_net_profit_pct", 3.0)),
-            "max_net_profit_pct": float(filter_cfg.get("max_net_profit_pct", 15.0)),
-            "min_rr": float(filter_cfg.get("min_rr", 1.5)),
             "many_signals_warning_threshold": int(
-                filter_cfg.get("many_signals_warning_threshold", 15)
+                display_cfg.get("many_signals_warning_threshold", 15)
             ),
         },
         "stocks": stocks,

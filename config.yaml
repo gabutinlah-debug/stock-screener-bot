@@ -1,7 +1,7 @@
 # ==============================================================================
 # Konfigurasi Bot Screener Saham IDX & US
 # ==============================================================================
-# Ubah true/false untuk menyalakan atau mematikan pasar, indikator, maupun filter.
+# Ubah true/false untuk menyalakan atau mematikan pasar maupun indikator.
 
 # Mode penggabungan indikator yang aktif (enabled: true):
 # - "AND" : Saham hanya muncul jika SEMUA indikator aktif terpenuhi bersamaan.
@@ -24,7 +24,6 @@ markets:
     min_avg_daily_value: 10000000000
     liquidity_lookback: 20
     currency: "Rp"
-    total_fee_pct: 0.004 # Total biaya beli+jual default 0,4% (0,15% beli + 0,25% jual)
 
   us:
     enabled: true
@@ -33,7 +32,6 @@ markets:
     min_avg_daily_value: 50000000
     liquidity_lookback: 20
     currency: "$"
-    total_fee_pct: 0.004 # Total biaya transaksi default 0,4% (bisa diubah ke 0.0001 jika broker 0% fee)
 
 # Daftar indikator modular (semua bisa di-on/off-kan dengan enabled: true/false)
 indicators:
@@ -41,9 +39,9 @@ indicators:
     enabled: true
     ma_periods: [5, 21, 63, 252]
     min_ma_above: 3        # Close < minimal 3 dari 4 MA
-    require_below_sma21: true # Wajib Close < SMA 21 agar TP (=SMA21) selalu di atas harga
+    require_below_sma21: true # Wajib Close < SMA 21 agar target SMA 21 selalu di atas harga
     min_down_streak: 1     # Minimal turun berturut-turut (1, 2, 3, ...)
-    reference_ma: 21       # MA acuan sekaligus target Take Profit (TP)
+    reference_ma: 21       # MA acuan sekaligus target jual (kembali ke SMA 21)
 
   rsi_oversold:
     enabled: false
@@ -55,25 +53,18 @@ indicators:
     lookback: 20
     multiplier: 1.5        # Sinyal aktif jika Volume hari ini > 1.5x rata-rata 20 hari
 
-# Pengaturan TP, SL (berbasis ATR 14), R:R, dan filter kualitas sinyal
-risk_management:
-  atr_period: 14           # Periode ATR untuk menghitung Stop Loss
-  atr_sl_multiplier: 2.0   # SL = Close - (2 * ATR14) pada hari sinyal
-  default_total_fee_pct: 0.004 # Default biaya transaksi total 0,4%
-
-signal_filters:
-  enabled: true            # Ubah ke false jika ingin mematikan seluruh filter TP%/R:R
-  min_net_profit_pct: 3.0  # Potensi untung bersih minimal 3% (setelah fee)
-  max_net_profit_pct: 15.0 # Potensi untung bersih maksimal 15% (setelah fee)
-  min_rr: 1.5              # Risk:Reward minimal 1,5
+# Pengaturan tampilan pesan
+display:
   many_signals_warning_threshold: 15 # Tampilkan peringatan pasar jika sinyal > 15 saham
 
-# Aturan Exit Global (urutan prioritas harian: TP -> SL -> 10 hari)
+# Aturan Jual / Exit Global (mana yang terjadi duluan):
+# 1. Harga kembali ke rata-rata 21 hari (Close >= SMA 21)
+# 2. Stop loss -7% (Close <= harga_sinyal * (1 - 0.07))
+# 3. Maksimal 10 hari bursa tanpa TP/SL -> jual di Close hari ke-10
 exit_rules:
-  ma_period: 21            # 1. TP tercapai jika Close >= SMA 21
-  use_atr_sl: true         # 2. SL tersentuh jika Close <= sl_price (Close - 2*ATR14 saat sinyal)
-  stop_loss_pct: 0.07      # Fallback SL -7% hanya untuk sinyal lama yang belum punya sl_price
-  max_holding_days: 10     # 3. 10 hari bursa tanpa TP/SL -> jual di Close hari ke-10
+  ma_period: 21
+  stop_loss_pct: 0.07
+  max_holding_days: 10
 
 # Pengaturan Backtest (untuk dijalankan via python backtest.py)
 backtest:
