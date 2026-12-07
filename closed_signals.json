@@ -1,0 +1,58 @@
+[
+  {
+    "ticker": "ESSA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 525.0,
+    "exit_close": 515.0,
+    "return_pct": -1.9,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (511.14)"
+    ]
+  },
+  {
+    "ticker": "INCO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 3670.0,
+    "exit_close": 3610.0,
+    "return_pct": -1.63,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (3,553.81)"
+    ]
+  },
+  {
+    "ticker": "MDKA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 2010.0,
+    "exit_close": 2030.0,
+    "return_pct": 1.0,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,935.48)"
+    ]
+  },
+  {
+    "ticker": "MYOR.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 1480.0,
+    "exit_close": 1490.0,
+    "return_pct": 0.68,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,489.05)"
+    ]
+  }
+]
