@@ -185,14 +185,23 @@ def format_screener_report(
             close_str = format_price_id(float(item["harga_sinyal"]), currency)
             tp_str = format_short_price(float(item["tp_price"]), currency)
             sl_str = format_short_price(float(item["sl_price"]), currency)
-            tp_pct = format_num_id(float(item.get("tp_pct", 0.0)), 1)
-            streak = int(item.get("streak_saat_sinyal", 0))
+            tp_val = float(item.get("tp_pct", 0.0))
+            tp_sign = "+" if tp_val >= 0 else ""
+            tp_pct = format_num_id(tp_val, 1)
+            down_s = int(item.get("streak_saat_sinyal", 0))
+            up_s = int(item.get("up_streak", 0))
+            if down_s > 0:
+                streak_text = f"turun {down_s} hari"
+            elif up_s > 0:
+                streak_text = f"naik {up_s} hari"
+            else:
+                streak_text = "tetap"
             gap_tag = " ⚠️data bolong" if item.get("has_gap") else ""
 
             lines.append(
                 f"• <a href=\"{tv_link}\"><b>{html.escape(short)}</b></a> | "
-                f"{close_str} | turun {streak} hari | "
-                f"SMA21 {tp_str} (+{tp_pct}%) | SL -7% {sl_str}{gap_tag}"
+                f"{close_str} | {streak_text} | "
+                f"SMA21 {tp_str} ({tp_sign}{tp_pct}%) | SL -7% {sl_str}{gap_tag}"
             )
 
         if len(new_buys) > top_limit:

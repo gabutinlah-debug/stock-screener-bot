@@ -1,4 +1,4 @@
-"""Indikator utama: MA Pullback dengan syarat Close < SMA21 dan consecutive down streak."""
+"""Indikator utama: MA Pullback dengan filter streak (Turun / Naik H-n atau Nonaktif)."""
 
 from typing import Any
 
@@ -8,13 +8,15 @@ from indicators.base import BaseIndicator
 
 
 class MAPullbackIndicator(BaseIndicator):
-    """Mencari saham yang sedang turun di bawah mayoritas Moving Average harian.
+    """Mencari saham di bawah mayoritas Moving Average harian.
 
-    Syarat ENTRY (semua menggunakan harga Close harian pada bar terakhir):
+    Syarat ENTRY (menggunakan harga Close harian pada bar terakhir):
     a) Close < minimal `min_ma_above` (default 3) dari 4 SMA: 5, 21, 63, 252.
-    b) Close < SMA 21 (wajib agar target TP = SMA 21 selalu berada di atas harga).
-    c) Close hari ini < Close hari sebelumnya minimal `min_down_streak` hari
-       berturut-turut (default 1).
+    b) Close < SMA 21 (jika `require_below_sma21` aktif).
+    c) Filter streak beruntun sesuai `streak_direction`:
+       - "down": turun >= `min_down_streak` hari berturut-turut (default)
+       - "up"  : naik  >= `min_down_streak` hari berturut-turut
+       - "off" : filter naik/turun dinonaktifkan
     """
 
     name = "ma_pullback"
@@ -22,7 +24,8 @@ class MAPullbackIndicator(BaseIndicator):
     def check_entry(self, df: pd.DataFrame) -> tuple[bool, dict[str, Any]]:
         ma_periods: list[int] = list(self.params.get("ma_periods", [5, 21, 63, 252]))
         min_ma_above: int = int(self.params.get("min_ma_above", 3))
-        min_down_streak: int = int(self.params.get("min_down_streak", 1))
+        min_streak: int = int(self.params.get("min_down_streak", 1))
+        streak_direction: str = str(self.params.get("streak_direction", "down")).lower()
         reference_ma: int = int(self.params.get("reference_ma", 21))
         require_below_sma21: bool = bool(self.params.get("require_below_sma21", True))
 
@@ -31,7 +34,7 @@ class MAPullbackIndicator(BaseIndicator):
 
         closes = df["Close"].dropna()
         max_period = max(ma_periods) if ma_periods else 252
-        if len(closes) < max(max_period, min_down_streak + 1, 252):
+        if len(closes) < max(max_period, min_streak + 1, 252):
             return False, {"reason": "bar_kurang", "bars": len(closes)}
 
         last_close = float(closes.iloc[-1])
@@ -48,11 +51,18 @@ class MAPullbackIndicator(BaseIndicator):
             if last_close < sma_float:
                 ma_above_count += 1
 
-        # Hitung panjang streak turun (Close[t] < Close[t-1]) dari bar terakhir ke belakang
+        # Hitung panjang streak turun (Close[t] < Close[t-1]) dan naik (Close[t] > Close[t-1])
         down_streak = 0
         for idx in range(len(closes) - 1, 0, -1):
             if float(closes.iloc[idx]) < float(closes.iloc[idx - 1]):
                 down_streak += 1
+            else:
+                break
+
+        up_streak = 0
+        for idx in range(len(closes) - 1, 0, -1):
+            if float(closes.iloc[idx]) > float(closes.iloc[idx - 1]):
+                up_streak += 1
             else:
                 break
 
@@ -66,15 +76,21 @@ class MAPullbackIndicator(BaseIndicator):
         )
 
         below_sma21_ok = (last_close < ref_sma) if require_below_sma21 else True
-        triggered = (
-            (ma_above_count >= min_ma_above)
-            and below_sma21_ok
-            and (down_streak >= min_down_streak)
-        )
+
+        if streak_direction == "off" or min_streak <= 0:
+            streak_ok = True
+        elif streak_direction == "up":
+            streak_ok = up_streak >= min_streak
+        else:
+            streak_ok = down_streak >= min_streak
+
+        triggered = (ma_above_count >= min_ma_above) and below_sma21_ok and streak_ok
         detail: dict[str, Any] = {
             "ma_above_count": ma_above_count,
             "ma_total": len(ma_periods),
             "down_streak": down_streak,
+            "up_streak": up_streak,
+            "streak_direction": streak_direction,
             "close": last_close,
             "sma_21": ref_sma,
             "dist_sma21_pct": dist_sma21_pct,

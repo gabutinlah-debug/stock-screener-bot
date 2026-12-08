@@ -20,6 +20,7 @@ markets:
   idx:
     enabled: true
     universe_file: "idx.txt"
+    liquidity_filter_enabled: false # false = tampilkan semua saham; true = hanya saham likuid
     # Rata-rata nilai transaksi harian (Close * Volume) 20 hari terakhir minimal Rp 10 miliar
     min_avg_daily_value: 10000000000
     liquidity_lookback: 20
@@ -28,6 +29,7 @@ markets:
   us:
     enabled: true
     universe_file: "us.txt"
+    liquidity_filter_enabled: false # false = tampilkan semua saham; true = hanya saham likuid
     # Rata-rata nilai transaksi harian (Close * Volume) 20 hari terakhir minimal $50 juta
     min_avg_daily_value: 50000000
     liquidity_lookback: 20
@@ -40,7 +42,8 @@ indicators:
     ma_periods: [5, 21, 63, 252]
     min_ma_above: 3        # Close < minimal 3 dari 4 MA
     require_below_sma21: true # Wajib Close < SMA 21 agar target SMA 21 selalu di atas harga
-    min_down_streak: 1     # Minimal turun berturut-turut (1, 2, 3, ...)
+    streak_direction: "down" # "down" (turun H-n), "up" (naik H-n), atau "off" (nonaktif)
+    min_down_streak: 1     # Minimal hari beruntun (1, 2, 3, ...)
     reference_ma: 21       # MA acuan sekaligus target jual (kembali ke SMA 21)
 
   rsi_oversold:

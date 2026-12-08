@@ -43,14 +43,20 @@ def _resolve_path(base_dir: Path, target: str) -> str:
     return str(p if p.is_absolute() else (base_dir / p).resolve())
 
 
-def _compute_down_streak(closes: pd.Series) -> int:
-    streak = 0
+def _compute_streaks(closes: pd.Series) -> tuple[int, int]:
+    down_streak = 0
     for idx in range(len(closes) - 1, 0, -1):
         if float(closes.iloc[idx]) < float(closes.iloc[idx - 1]):
-            streak += 1
+            down_streak += 1
         else:
             break
-    return streak
+    up_streak = 0
+    for idx in range(len(closes) - 1, 0, -1):
+        if float(closes.iloc[idx]) > float(closes.iloc[idx - 1]):
+            up_streak += 1
+        else:
+            break
+    return down_streak, up_streak
 
 
 def run_market_screener(
@@ -62,6 +68,7 @@ def run_market_screener(
     dry_run: bool = False,
     max_price: float = 0.0,
     from_cache: bool = False,
+    liquidity_only_override: bool | None = None,
 ) -> None:
     markets_cfg = config.get("markets", {}) or {}
     market_cfg = markets_cfg.get(market_key)
@@ -82,13 +89,17 @@ def run_market_screener(
     min_trading_days = int(data_cfg.get("min_trading_days", 252))
     cache_db = _resolve_path(base_dir, data_cfg.get("cache_db", "cache/market_cache.sqlite"))
 
+    liquidity_only = (
+        liquidity_only_override
+        if liquidity_only_override is not None
+        else bool(market_cfg.get("liquidity_filter_enabled", False))
+    )
+    ma_cfg = (config.get("indicators") or {}).get("ma_pullback") or {}
+    streak_dir = str(ma_cfg.get("streak_direction", "down")).lower()
+    min_streak = int(ma_cfg.get("min_down_streak", 1))
     display_cfg = config.get("display") or {}
     many_signals_threshold = int(display_cfg.get("many_signals_warning_threshold", 15))
-    require_below_sma21 = bool(
-        ((config.get("indicators") or {}).get("ma_pullback") or {}).get(
-            "require_below_sma21", True
-        )
-    )
+    require_below_sma21 = bool(ma_cfg.get("require_below_sma21", True))
     stop_loss_pct = float((config.get("exit_rules") or {}).get("stop_loss_pct", 0.07))
 
     combine_mode = str(config.get("combine_mode", "AND")).upper()
@@ -221,9 +232,11 @@ def run_market_screener(
             if len(closes_clean) < min_trading_days:
                 continue
 
-            if not passes_liquidity_filter(df, min_avg_daily_value, liquidity_lookback):
+            is_liquid = passes_liquidity_filter(df, min_avg_daily_value, liquidity_lookback)
+            if is_liquid:
+                liquid_count += 1
+            if liquidity_only and not is_liquid:
                 continue
-            liquid_count += 1
 
             if ticker in active_signals:
                 continue
@@ -240,13 +253,21 @@ def run_market_screener(
             if not triggered:
                 continue
 
+            down_streak, up_streak = _compute_streaks(closes_clean)
+            # Jika ma_pullback dimatikan tapi streak_direction tetap disetel (down/up), terapkan filter streak
+            if "ma_pullback" not in enabled_names and streak_dir != "off" and min_streak > 0:
+                if streak_dir == "up" and up_streak < min_streak:
+                    continue
+                if streak_dir == "down" and down_streak < min_streak:
+                    continue
+
             sma21_val = closes_clean.rolling(21).mean().iloc[-1]
             if pd.isna(sma21_val) or float(sma21_val) <= 0:
                 continue
             sma21 = float(sma21_val)
 
-            # Wajib Close < SMA21 agar target kembali ke rata-rata 21 hari selalu di atas harga
-            if require_below_sma21 and last_close >= sma21:
+            # Wajib Close < SMA21 saat ma_pullback aktif agar target kembali ke rata-rata 21 hari selalu di atas harga
+            if "ma_pullback" in enabled_names and require_below_sma21 and last_close >= sma21:
                 continue
 
             tp_price = round(sma21, 4)
@@ -261,21 +282,16 @@ def run_market_screener(
                 len(ref_date_set - recent_dates) >= 2 if ref_date_set else False
             ) or (bool(ref_dates) and signal_date < run_date)
 
-            ma_detail = details.get("ma_pullback", {})
-            streak = (
-                int(ma_detail["down_streak"])
-                if "down_streak" in ma_detail
-                else _compute_down_streak(closes_clean)
-            )
             dist_sma21_pct = ((last_close - sma21) / sma21) * 100.0
 
             _, rsi_info = rsi_helper.check_entry(df)
             _, vol_info = vol_helper.check_entry(df)
+            score_streak = up_streak if streak_dir == "up" else (max(down_streak, up_streak) if streak_dir == "off" else down_streak)
             score = compute_signal_score(
                 dist_sma21_pct=dist_sma21_pct,
                 rsi14=rsi_info.get("rsi"),
                 vol_ratio=vol_info.get("ratio"),
-                down_streak=streak,
+                down_streak=score_streak,
             )
 
             signal_record = {
@@ -288,7 +304,8 @@ def run_market_screener(
                 "tp_pct": tp_pct,
                 "score": score,
                 "hari_berjalan": 0,
-                "streak_saat_sinyal": streak,
+                "streak_saat_sinyal": down_streak,
+                "up_streak": up_streak,
                 "indikator_pemicu": triggered_names,
                 "has_gap": has_gap,
             }
@@ -377,6 +394,17 @@ def main() -> None:
         help="Override min_down_streak untuk ma_pullback.",
     )
     parser.add_argument(
+        "--streak-direction",
+        choices=["down", "up", "off"],
+        default=None,
+        help="Arah streak H-n: down (turun), up (naik), atau off (nonaktif).",
+    )
+    parser.add_argument(
+        "--liquidity-only",
+        action="store_true",
+        help="Hanya tampilkan saham likuid (override config).",
+    )
+    parser.add_argument(
         "--max-price",
         type=float,
         default=0.0,
@@ -415,10 +443,15 @@ def main() -> None:
     if args.combine_mode:
         config["combine_mode"] = args.combine_mode.upper()
 
-    if args.min_down_streak is not None and args.min_down_streak >= 1:
+    if args.min_down_streak is not None and args.min_down_streak >= 0:
         ma_cfg = (config.get("indicators") or {}).get("ma_pullback")
         if isinstance(ma_cfg, dict):
             ma_cfg["min_down_streak"] = args.min_down_streak
+
+    if args.streak_direction:
+        ma_cfg = (config.get("indicators") or {}).get("ma_pullback")
+        if isinstance(ma_cfg, dict):
+            ma_cfg["streak_direction"] = args.streak_direction
 
     signals_path = _resolve_path(base_dir, args.signals_file)
     closed_path = _resolve_path(base_dir, args.closed_file)
@@ -436,6 +469,7 @@ def main() -> None:
             dry_run=args.dry_run,
             max_price=float(args.max_price or 0.0),
             from_cache=args.from_cache,
+            liquidity_only_override=True if args.liquidity_only else None,
         )
 
     if not args.dry_run and not args.no_save:

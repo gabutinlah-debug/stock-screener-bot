@@ -357,6 +357,13 @@ def build_market_snapshot(
                 else:
                     break
 
+            up_streak = 0
+            for idx in range(len(closes) - 1, 0, -1):
+                if float(closes.iloc[idx]) > float(closes.iloc[idx - 1]):
+                    up_streak += 1
+                else:
+                    break
+
             _, rsi_info = rsi_ind.check_entry(df)
             rsi14 = rsi_info.get("rsi")
             _, vol_info = vol_ind.check_entry(df)
@@ -379,6 +386,7 @@ def build_market_snapshot(
                     "m252": round(sma252, 4),
                     "mb": ma_below,
                     "ds": down_streak,
+                    "us": up_streak,
                     "rsi": round(float(rsi14), 2) if rsi14 is not None else None,
                     "vr": round(float(vol_ratio), 2) if vol_ratio is not None else None,
                     "liq": is_liquid,
@@ -402,6 +410,7 @@ def build_market_snapshot(
         "failed_tickers": failed_tickers,
         "settings": {
             "stop_loss_pct": stop_loss_pct,
+            "liquidity_filter_default": bool(market_cfg.get("liquidity_filter_enabled", False)),
             "rsi_threshold": float((ind_cfg.get("rsi_oversold") or {}).get("threshold", 35)),
             "vol_multiplier": float((ind_cfg.get("volume_spike") or {}).get("multiplier", 1.5)),
             "min_ma_above": int((ind_cfg.get("ma_pullback") or {}).get("min_ma_above", 3)),
