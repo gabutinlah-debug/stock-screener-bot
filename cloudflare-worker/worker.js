@@ -473,6 +473,9 @@ const HOME_TEXT =
   "👋 <b>Screener Saham IDX &amp; US</b>\n\n" +
   "Pilih pasar untuk memilih gaya trading (Teknikal, Pak Purbaya, Fundamental, atau Custom), atau cek berita saham:";
 
+const NEWS_PROMPT_IDX = "📰 [Berita IDX] Ketik kode saham Indonesia (contoh: BBCA):";
+const NEWS_PROMPT_US = "📰 [Berita US] Ketik kode saham AS (contoh: AAPL):";
+
 function buildHomeKeyboard() {
   return {
     inline_keyboard: [
