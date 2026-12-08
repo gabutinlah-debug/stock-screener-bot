@@ -125,7 +125,7 @@ function formatDateId(dateStr) {
 
 function tradingViewUrl(shortCode, market) {
   return market === "idx"
-    ? `https://www.tradingview.com/chart/?symbol=IDX:${encodeURIComponent(shortCode)}`
+    ? `https://stockbit.com/symbol/${encodeURIComponent(shortCode)}`
     : `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(shortCode)}`;
 }
 
@@ -419,7 +419,11 @@ function buildScanResultView(snapshot, market, state, page) {
   if (snapshot.gap_count > 0) {
     lines.push(`<i>Catatan: ${snapshot.gap_count} saham di cache punya data bolong (ditandai ⚠️bolong jika lolos).</i>`);
   }
-  lines.push("<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Bukan saran investasi.</i>");
+  lines.push(
+    market === "idx"
+      ? "<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik kode saham untuk buka di Stockbit. Bukan saran investasi.</i>"
+      : "<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik kode saham untuk grafik TradingView. Bukan saran investasi.</i>"
+  );
 
   const kb = [];
 
@@ -543,7 +547,10 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "📈 Buka Grafik TradingView", url: tv },
+          {
+            text: market === "idx" ? "📈 Buka di Stockbit" : "📈 Buka Grafik TradingView",
+            url: tv,
+          },
           { text: `📰 Berita ${stock.s}`, callback_data: `n:${market}:${stock.s}` },
         ],
         [

@@ -57,7 +57,7 @@ def format_short_price(price: float, currency: str) -> str:
 def tradingview_url(ticker: str, market_label: str) -> str:
     short = ticker[:-3] if ticker.endswith(".JK") else ticker
     if market_label.lower() == "idx" or ticker.endswith(".JK"):
-        return f"https://www.tradingview.com/chart/?symbol=IDX:{short}"
+        return f"https://stockbit.com/symbol/{short}"
     return f"https://www.tradingview.com/chart/?symbol={short}"
 
 
