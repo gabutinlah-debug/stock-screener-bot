@@ -982,6 +982,197 @@ function buildScanResultView(snapshot, market, state, page) {
   return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
 }
 
+function buildTradingPlanAnalysis(stock, currency, slPct) {
+  const close = Number(stock.c);
+  const m5 = Number(stock.m5 || 0);
+  const m20 = Number(stock.m20 || 0);
+  const m21 = Number(stock.m21 || 0);
+  const m63 = Number(stock.m63 || 0);
+  const m200 = Number(stock.m200 || 0);
+  const bbu = Number(stock.bbu || 0);
+  const hi20 = Number(stock.hi20 || 0);
+  const hi60 = Number(stock.hi60 || 0);
+  const sup10 = Number(stock.sup10 || 0);
+
+  // 1. Hitung Skor Kecenderungan Arah (5..95) + alasan singkat
+  let biasScore = 50;
+  const reasons = [];
+
+  if (m5 > 0 && m20 > 0) {
+    if (close > m5 && close > m20) {
+      biasScore += 12;
+      reasons.push("di atas MA5 & MA20");
+    } else if (close < m21) {
+      reasons.push("di bawah SMA 21 (area diskon)");
+    }
+  }
+  if (m200 > 0) {
+    if (close > m200) {
+      biasScore += 10;
+      reasons.push("tren besar naik (>MA200)");
+    } else {
+      biasScore -= 8;
+    }
+  }
+  if (stock.dip !== null && stock.dim !== null && stock.adx !== null) {
+    const dip = Number(stock.dip);
+    const dim = Number(stock.dim);
+    const adx = Number(stock.adx);
+    if (dip > dim && adx >= 20) {
+      biasScore += adx >= 25 ? 12 : 6;
+      reasons.push("DI+ > DI-");
+    } else if (dim > dip && adx >= 25) {
+      biasScore -= 12;
+      reasons.push("tekanan jual kuat (DI- > DI+)");
+    }
+  }
+  if (bbu > 0) {
+    if (close >= bbu) {
+      biasScore -= 10;
+      reasons.push("menyentuh BB Atas (rawan koreksi)");
+    } else {
+      biasScore += 4;
+    }
+  }
+  if (stock.rsi !== null && stock.rsi !== undefined) {
+    const rsi = Number(stock.rsi);
+    if (rsi <= 35) {
+      biasScore += 8;
+      reasons.push(`RSI ${formatNumId(rsi, 0)} jenuh jual`);
+    } else if (rsi >= 75) {
+      biasScore -= 8;
+      reasons.push(`RSI ${formatNumId(rsi, 0)} jenuh beli`);
+    }
+  }
+  if (stock.vr !== null && stock.vr !== undefined && Number(stock.vr) > 1.5 && Number(stock.us || 0) > 0) {
+    biasScore += 8;
+    reasons.push("volume ramai saat naik");
+  }
+  if (stock.hwr !== null && stock.hwr !== undefined && Number(stock.hn || 0) >= 5) {
+    const wr = Number(stock.hwr);
+    if (wr >= 60) {
+      biasScore += 8;
+      reasons.push(`riwayat ${formatNumId(wr, 0)}% naik`);
+    } else if (wr <= 40) {
+      biasScore -= 8;
+      reasons.push(`riwayat hanya ${formatNumId(wr, 0)}% naik`);
+    }
+  }
+
+  biasScore = Math.max(5, Math.min(95, Math.round(biasScore)));
+  let biasLabel = "Netral / Sideways";
+  if (biasScore >= 68) biasLabel = "Cenderung Naik";
+  else if (biasScore >= 56) biasLabel = close < m21 ? "Berpeluang Rebound" : "Cenderung Positif";
+  else if (biasScore <= 38) biasLabel = "Cenderung Turun / Hati-hati";
+  else if (biasScore <= 46) biasLabel = "Cenderung Lemah";
+
+  // 2. Hitung Target TP1, TP2, Stop Loss & R:R adaptif
+  const isPullback = m21 > 0 && close < m21;
+  let tp1 = 0;
+  let tp1Name = "";
+  let tp2 = 0;
+  let tp2Name = "";
+  let sl = Math.max(0.01, close * (1.0 - slPct));
+  let slName = "-7%";
+
+  if (isPullback) {
+    tp1 = m21;
+    tp1Name = "SMA 21";
+    const candidates2 = [
+      { v: m63, name: "MA 63" },
+      { v: bbu, name: "BB Atas" },
+      { v: hi20, name: "Res 20h" },
+      { v: hi60, name: "Res 60h" },
+    ]
+      .filter((x) => x.v > tp1 * 1.015)
+      .sort((a, b) => a.v - b.v);
+    if (candidates2.length > 0) {
+      tp2 = candidates2[0].v;
+      tp2Name = candidates2[0].name;
+    } else {
+      tp2 = tp1 * 1.06;
+      tp2Name = "+6% di atas SMA 21";
+    }
+  } else {
+    const candidates1 = [
+      { v: bbu, name: "BB Atas" },
+      { v: hi20, name: "Res 20h" },
+      { v: hi60, name: "Res 60h" },
+    ]
+      .filter((x) => x.v > close * 1.03)
+      .sort((a, b) => a.v - b.v);
+    if (candidates1.length > 0) {
+      tp1 = candidates1[0].v;
+      tp1Name = candidates1[0].name;
+    } else {
+      tp1 = close * 1.05;
+      tp1Name = "Target +5%";
+    }
+
+    const candidates2 = [
+      { v: hi60, name: "Res 60h" },
+      { v: bbu * 1.04, name: "Ekstensi +4%" },
+    ]
+      .filter((x) => x.v > tp1 * 1.03)
+      .sort((a, b) => a.v - b.v);
+    if (candidates2.length > 0) {
+      tp2 = candidates2[0].v;
+      tp2Name = candidates2[0].name;
+    } else {
+      tp2 = tp1 * 1.05;
+      tp2Name = "Target lanjut";
+    }
+
+    // Trailing SL di MA20 jika berada di zona aman (-1,5% s/d -7%)
+    if (m20 > close * (1.0 - slPct) && m20 < close * 0.985) {
+      sl = m20;
+      slName = "MA 20";
+    }
+  }
+
+  const tp1Pct = ((tp1 - close) / close) * 100.0;
+  const tp2Pct = ((tp2 - close) / close) * 100.0;
+  const slDistPct = ((sl - close) / close) * 100.0;
+  const risk = Math.max(0.0001, close - sl);
+  const rr1 = Math.max(0, (tp1 - close) / risk);
+  const rr2 = Math.max(0, (tp2 - close) / risk);
+
+  const planLines = [
+    "",
+    `🧭 <b>ANALISIS PELUANG &amp; RENCANA TRADING</b>`,
+    `• Kecenderungan: <b>${biasLabel}</b> (Skor <b>${biasScore}/100</b>)`,
+  ];
+  if (reasons.length > 0) {
+    planLines.push(`  <i>(${escapeHtml(reasons.slice(0, 3).join(", "))})</i>`);
+  }
+
+  if (Number(stock.hn || 0) > 0 && stock.hwr !== null && stock.hwr !== undefined) {
+    const upCnt = Math.round((Number(stock.hwr) / 100.0) * Number(stock.hn));
+    const upTxt = stock.hup !== null && stock.hup !== undefined ? `+${formatNumId(stock.hup, 1)}%` : "-";
+    const dnTxt = stock.hdn !== null && stock.hdn !== undefined ? `${formatNumId(stock.hdn, 1)}%` : "-";
+    planLines.push(
+      `• Riwayat 2 thn (${stock.hn} kejadian mirip): <b>${formatNumId(stock.hwr, 0)}% naik</b> dalam 10 hari (${upCnt}/${stock.hn})`
+    );
+    planLines.push(`  Rata-rata naik: <b>${upTxt}</b> | Rata-rata turun: <b>${dnTxt}</b>`);
+  } else {
+    planLines.push(`• Riwayat 2 thn: <i>belum ada cukup kejadian pembanding</i>`);
+  }
+
+  planLines.push("");
+  planLines.push(`🎯 <b>RENCANA AMBIL PROFIT &amp; BATAS RUGI (Close ${formatPriceId(close, currency)})</b>`);
+  planLines.push(
+    `• TP 1 (${escapeHtml(tp1Name)}): <b>${formatPriceId(tp1, currency)}</b> (+${formatNumId(tp1Pct, 1)}%) | R:R <b>1 : ${formatNumId(rr1, 1)}</b>`
+  );
+  planLines.push(
+    `• TP 2 (${escapeHtml(tp2Name)}): <b>${formatPriceId(tp2, currency)}</b> (+${formatNumId(tp2Pct, 1)}%) | R:R <b>1 : ${formatNumId(rr2, 1)}</b>`
+  );
+  planLines.push(
+    `• Stop Loss (${escapeHtml(slName)}): <b>${formatPriceId(sl, currency)}</b> (${formatNumId(slDistPct, 1)}%)${sup10 > 0 ? ` | Sup 10h: ${formatShortPrice(sup10, currency)}` : ""}`
+  );
+
+  return planLines;
+}
+
 function buildStockDetailView(snapshot, profiles, market, shortCode, backCallback) {
   const stock = (snapshot.stocks || []).find((s) => s.s === shortCode);
   const prof = profiles ? profiles[shortCode] : null;
@@ -998,11 +1189,7 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
   }
 
   const close = Number(stock.c);
-  const tp = Number(stock.m21);
   const slPct = Number(settings.stop_loss_pct ?? 0.07);
-  const sl = Math.max(0.01, close * (1.0 - slPct));
-  const tpPct = ((tp - close) / close) * 100.0;
-  const tpSign = tpPct >= 0 ? "+" : "";
   const chartUrl = stockChartUrl(stock.s, market);
   const ds = Number(stock.ds || 0);
   const us = Number(stock.us || 0);
@@ -1026,8 +1213,11 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
 
   lines.push("");
   lines.push(
-    `📅 Data: <b>${escapeHtml(formatDateId(stock.d))}</b> | Likuiditas: <b>${stock.liq ? "Tinggi" : "Menengah/Sepi"}</b>${stock.gap ? " ⚠️<i>bolong</i>" : ""}`
+    `📅 Data: <b>${escapeHtml(formatDateId(stock.d))}</b> (${formatStreakText(ds, us)}) | Likuiditas: <b>${stock.liq ? "Tinggi" : "Menengah/Sepi"}</b>${stock.gap ? " ⚠️<i>bolong</i>" : ""}`
   );
+
+  // Blok Peluang Historis, Kecenderungan, & Rencana TP1/TP2/SL
+  lines.push(...buildTradingPlanAnalysis(stock, currency, slPct));
 
   // Fundamental
   const peStr = stock.pe !== null && stock.pe !== undefined ? `${formatNumId(stock.pe, 1)}x` : "-";
@@ -1037,22 +1227,13 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
   const mcStr = formatMarketCap(stock.mc, currency);
 
   lines.push("");
-  lines.push(`💼 <b>Fundamental:</b>`);
-  lines.push(`• Kap. Pasar: <b>${mcStr}</b> | PER: <b>${peStr}</b> | PBV: <b>${pbvStr}</b>`);
-  lines.push(`• ROE: <b>${roeStr}</b> | Dividen: <b>${dyStr}</b>`);
-
-  // Harga & Aturan Jual
-  lines.push("");
-  lines.push(`💰 <b>Harga &amp; Target:</b>`);
-  lines.push(`• Close terakhir: <b>${formatPriceId(close, currency)}</b> (${formatStreakText(ds, us)})`);
-  lines.push(`• Target SMA 21: <b>${formatPriceId(tp, currency)}</b> (${tpSign}${formatNumId(tpPct, 1)}%) | SL -7%: <b>${formatPriceId(sl, currency)}</b>`);
+  lines.push(`💼 <b>Fundamental:</b> Kap. ${mcStr} | PER <b>${peStr}</b> | PBV <b>${pbvStr}</b> | ROE <b>${roeStr}</b> | Div <b>${dyStr}</b>`);
 
   // Rata-rata MA
   lines.push("");
   lines.push(`📈 <b>Rata-rata Harga (MA):</b>`);
-  lines.push(`• MA5 (biru/1mgg): ${formatPriceId(stock.m5, currency)} | MA20 (merah): ${formatPriceId(stock.m20, currency)}`);
-  lines.push(`• MA21 (1bln): ${formatPriceId(stock.m21, currency)} | MA63 (3bln): ${formatPriceId(stock.m63, currency)}`);
-  lines.push(`• MA200: ${formatPriceId(stock.m200, currency)} | MA252 (1thn): ${formatPriceId(stock.m252, currency)}`);
+  lines.push(`• MA5: ${formatPriceId(stock.m5, currency)} | MA20: ${formatPriceId(stock.m20, currency)} | MA21: ${formatPriceId(stock.m21, currency)}`);
+  lines.push(`• MA63: ${formatPriceId(stock.m63, currency)} | MA200: ${formatPriceId(stock.m200, currency)} | MA252: ${formatPriceId(stock.m252, currency)}`);
 
   // Pak Purbaya indicators
   const bbStatus =
@@ -1060,28 +1241,28 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
       ? "⚠️ Kemahalan (≥ Pita Atas)"
       : stock.bbl && close <= Number(stock.bbl)
       ? "Di Pita Bawah (murah)"
-      : "Normal di dalam pita";
+      : "Normal";
   const adxVal = stock.adx !== null && stock.adx !== undefined ? Number(stock.adx) : null;
   const adxAdvice =
     adxVal === null
       ? "-"
       : adxVal >= 25
       ? "Tren Kuat (ADX ≥ 25)"
-      : "Sideways (ADX < 25 → RSI/StochRSI efektif)";
+      : "Sideways (ADX &lt; 25 → RSI/StochRSI efektif)";
 
   lines.push("");
   lines.push(`🎯 <b>Indikator Pak Purbaya &amp; Momentum:</b>`);
   lines.push(
-    `• Bollinger (20,2): Atas ${formatShortPrice(stock.bbu, currency)} | Bawah ${formatShortPrice(stock.bbl, currency)} → <b>${bbStatus}</b>`
+    `• BB(20,2): Atas ${formatShortPrice(stock.bbu, currency)} | Bawah ${formatShortPrice(stock.bbl, currency)} (${bbStatus})`
   );
   lines.push(
-    `• DMI/ADX(14): ADX <b>${adxVal !== null ? formatNumId(adxVal, 1) + (stock.adx_u ? "↑" : "↓") : "-"}</b> | DI+ ${stock.dip !== null ? formatNumId(stock.dip, 1) : "-"} vs DI- ${stock.dim !== null ? formatNumId(stock.dim, 1) : "-"} → <i>${adxAdvice}</i>`
+    `• DMI/ADX: ADX <b>${adxVal !== null ? formatNumId(adxVal, 1) + (stock.adx_u ? "↑" : "↓") : "-"}</b> | DI+ ${stock.dip !== null ? formatNumId(stock.dip, 1) : "-"} vs DI- ${stock.dim !== null ? formatNumId(stock.dim, 1) : "-"} → <i>${adxAdvice}</i>`
   );
   lines.push(
     `• RSI(14): <b>${stock.rsi !== null ? formatNumId(stock.rsi, 1) : "-"}</b> | StochRSI: <b>${stock.srsi !== null && stock.srsi !== undefined ? formatNumId(stock.srsi, 1) : "-"}</b> | Vol: <b>${stock.vr !== null ? formatNumId(stock.vr, 2) + "x" : "-"}</b>`
   );
   lines.push("");
-  lines.push("<i>Bukan saran investasi.</i>");
+  lines.push("<i>Statistik historis bukan jaminan masa depan. Bukan saran investasi.</i>");
 
   return {
     text: lines.join("\n"),

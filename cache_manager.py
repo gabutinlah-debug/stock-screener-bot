@@ -360,6 +360,66 @@ def _compute_stoch_rsi(closes: pd.Series, rsi_period: int = 14, stoch_period: in
     return round(float(k_val), 1)
 
 
+def _compute_historical_stats(
+    closes: pd.Series,
+    sma5_s: pd.Series,
+    sma20_s: pd.Series,
+    sma21_s: pd.Series,
+    is_below_sma21: bool,
+    is_down_today: bool,
+    is_up_today: bool,
+    forward_days: int = 10,
+) -> dict[str, Any]:
+    """Menghitung peluang naik 10 hari ke depan dari pola serupa 2 tahun terakhir (tanpa look-ahead)."""
+    n = len(closes)
+    if n < 40:
+        return {"hn": 0, "hwr": None, "hup": None, "hdn": None}
+
+    c_vals = closes.to_numpy(dtype=float)
+    s5_vals = sma5_s.to_numpy(dtype=float)
+    s20_vals = sma20_s.to_numpy(dtype=float)
+    s21_vals = sma21_s.to_numpy(dtype=float)
+
+    returns: list[float] = []
+    last_match_idx = -10
+
+    for i in range(21, n - forward_days):
+        if i - last_match_idx < 5:
+            continue
+        ci = c_vals[i]
+        c_prev = c_vals[i - 1]
+        if ci <= 0 or c_prev <= 0:
+            continue
+
+        if is_below_sma21:
+            if pd.isna(s21_vals[i]) or ci >= s21_vals[i]:
+                continue
+            if is_down_today and ci >= c_prev:
+                continue
+            if not is_down_today and is_up_today and ci <= c_prev:
+                continue
+        else:
+            if pd.isna(s20_vals[i]) or pd.isna(s5_vals[i]):
+                continue
+            if ci < s20_vals[i] or ci <= s5_vals[i]:
+                continue
+
+        fut = c_vals[i + forward_days]
+        ret = ((fut - ci) / ci) * 100.0
+        returns.append(ret)
+        last_match_idx = i
+
+    if not returns:
+        return {"hn": 0, "hwr": None, "hup": None, "hdn": None}
+
+    wins = [r for r in returns if r > 0]
+    losses = [r for r in returns if r <= 0]
+    win_rate = round((len(wins) / len(returns)) * 100.0, 1)
+    avg_up = round(sum(wins) / len(wins), 1) if wins else None
+    avg_dn = round(sum(losses) / len(losses), 1) if losses else None
+    return {"hn": len(returns), "hwr": win_rate, "hup": avg_up, "hdn": avg_dn}
+
+
 def build_market_snapshot(
     market_key: str,
     tickers: list[str],
@@ -428,10 +488,13 @@ def build_market_snapshot(
             if has_gap:
                 gap_count += 1
 
-            sma5 = float(closes.rolling(5).mean().iloc[-1])
-            sma20 = float(closes.rolling(20).mean().iloc[-1])
+            sma5_s = closes.rolling(5).mean()
+            sma20_s = closes.rolling(20).mean()
+            sma21_s = closes.rolling(21).mean()
+            sma5 = float(sma5_s.iloc[-1])
+            sma20 = float(sma20_s.iloc[-1])
             std20 = float(closes.rolling(20).std(ddof=0).iloc[-1])
-            sma21 = float(closes.rolling(21).mean().iloc[-1])
+            sma21 = float(sma21_s.iloc[-1])
             sma63 = float(closes.rolling(63).mean().iloc[-1])
             sma200 = float(closes.rolling(200).mean().iloc[-1])
             sma252 = float(closes.rolling(252).mean().iloc[-1])
@@ -441,8 +504,13 @@ def build_market_snapshot(
             bb_upper = sma20 + 2.0 * std20
             bb_lower = max(0.0, sma20 - 2.0 * std20)
             highs = df["High"].dropna() if "High" in df.columns else closes
+            lows = df["Low"].dropna() if "Low" in df.columns else closes
             hi20_val = highs.shift(1).rolling(20).max().iloc[-1]
             hi20 = float(hi20_val) if not pd.isna(hi20_val) else last_close
+            hi60_val = highs.shift(1).rolling(60).max().iloc[-1]
+            hi60 = float(hi60_val) if not pd.isna(hi60_val) else hi20
+            sup10_val = lows.tail(10).min()
+            sup10 = float(sup10_val) if not pd.isna(sup10_val) else last_close
 
             ma_below = sum(1 for v in (sma5, sma21, sma63, sma252) if last_close < v)
 
@@ -466,6 +534,16 @@ def build_market_snapshot(
             vol_ratio = vol_info.get("ratio")
             dip, dim, adx_val, adx_up = _compute_dmi_adx(df, period=14)
             srsi = _compute_stoch_rsi(closes)
+            hist_stats = _compute_historical_stats(
+                closes=closes,
+                sma5_s=sma5_s,
+                sma20_s=sma20_s,
+                sma21_s=sma21_s,
+                is_below_sma21=last_close < sma21,
+                is_down_today=down_streak > 0,
+                is_up_today=up_streak > 0,
+                forward_days=10,
+            )
 
             is_liquid = passes_liquidity_filter(df, min_avg_val, liq_lookback)
             if is_liquid:
@@ -488,6 +566,8 @@ def build_market_snapshot(
                     "bbu": round(bb_upper, 4),
                     "bbl": round(bb_lower, 4),
                     "hi20": round(hi20, 4),
+                    "hi60": round(hi60, 4),
+                    "sup10": round(sup10, 4),
                     "mb": ma_below,
                     "ds": down_streak,
                     "us": up_streak,
@@ -498,6 +578,10 @@ def build_market_snapshot(
                     "adx": adx_val,
                     "adx_u": adx_up,
                     "vr": round(float(vol_ratio), 2) if vol_ratio is not None else None,
+                    "hn": hist_stats["hn"],
+                    "hwr": hist_stats["hwr"],
+                    "hup": hist_stats["hup"],
+                    "hdn": hist_stats["hdn"],
                     "pe": f_data.get("pe"),
                     "pbv": f_data.get("pbv"),
                     "roe": f_data.get("roe"),
