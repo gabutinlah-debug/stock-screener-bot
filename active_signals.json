@@ -15,6 +15,86 @@
     "tp_pct": 9.27,
     "tp_price": 10216.6667
   },
+  "AAL": {
+    "harga_sinyal": 11.72,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.49,
+    "sl_price": 10.8996,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "AAL",
+    "tp_pct": 10.09,
+    "tp_price": 12.9024
+  },
+  "ADBE": {
+    "harga_sinyal": 214.91,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 30.05,
+    "sl_price": 199.8663,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ADBE",
+    "tp_pct": 6.96,
+    "tp_price": 229.86
+  },
+  "ADI": {
+    "harga_sinyal": 339.26,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 27.33,
+    "sl_price": 315.5118,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ADI",
+    "tp_pct": 8.28,
+    "tp_price": 367.3654
+  },
+  "ADM": {
+    "harga_sinyal": 64.76,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 39.09,
+    "sl_price": 60.2268,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ADM",
+    "tp_pct": 5.05,
+    "tp_price": 68.0314
+  },
+  "ADSK": {
+    "harga_sinyal": 237.82,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.12,
+    "sl_price": 221.1726,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ADSK",
+    "tp_pct": 5.99,
+    "tp_price": 252.0633
+  },
   "AKRA.JK": {
     "harga_sinyal": 1240.0,
     "hari_berjalan": 0,
@@ -31,9 +111,41 @@
     "tp_pct": 2.73,
     "tp_price": 1273.8095
   },
+  "ALB": {
+    "harga_sinyal": 84.42,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.1,
+    "sl_price": 78.5106,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ALB",
+    "tp_pct": 3.44,
+    "tp_price": 87.3248
+  },
+  "AMAT": {
+    "harga_sinyal": 312.06,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 31.91,
+    "sl_price": 290.2158,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "AMAT",
+    "tp_pct": 9.88,
+    "tp_price": 342.8931
+  },
   "AMD": {
     "harga_sinyal": 451.14,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -41,6 +153,22 @@
     "streak_saat_sinyal": 1,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "AMD"
+  },
+  "AMP": {
+    "harga_sinyal": 492.94,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.41,
+    "sl_price": 458.4342,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "AMP",
+    "tp_pct": 2.28,
+    "tp_price": 504.1867
   },
   "AMRT.JK": {
     "harga_sinyal": 1015.0,
@@ -60,7 +188,7 @@
   },
   "AMZN": {
     "harga_sinyal": 254.52,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -69,9 +197,105 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "AMZN"
   },
+  "APA": {
+    "harga_sinyal": 44.37,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 16.22,
+    "sl_price": 41.2641,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "APA",
+    "tp_pct": 3.5,
+    "tp_price": 45.9219
+  },
+  "APH": {
+    "harga_sinyal": 76.15,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 12.52,
+    "sl_price": 70.8195,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "APH",
+    "tp_pct": 1.77,
+    "tp_price": 77.4986
+  },
+  "APO": {
+    "harga_sinyal": 117.95,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 11.63,
+    "sl_price": 109.6935,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "APO",
+    "tp_pct": 1.75,
+    "tp_price": 120.0138
+  },
+  "APTV": {
+    "harga_sinyal": 36.78,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 24.48,
+    "sl_price": 34.2054,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "APTV",
+    "tp_pct": 3.56,
+    "tp_price": 38.0895
+  },
+  "ARE": {
+    "harga_sinyal": 38.27,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 47.13,
+    "sl_price": 35.5911,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ARE",
+    "tp_pct": 11.16,
+    "tp_price": 42.5419
+  },
+  "ARM": {
+    "harga_sinyal": 153.85,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 40.87,
+    "sl_price": 143.0805,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ARM",
+    "tp_pct": 14.44,
+    "tp_price": 176.0681
+  },
   "AVGO": {
     "harga_sinyal": 317.18,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -80,9 +304,41 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "AVGO"
   },
+  "AXP": {
+    "harga_sinyal": 308.43,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 18.72,
+    "sl_price": 286.8399,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "AXP",
+    "tp_pct": 2.2,
+    "tp_price": 315.2005
+  },
+  "BA": {
+    "harga_sinyal": 164.99,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 16.64,
+    "sl_price": 153.4407,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "BA",
+    "tp_pct": 1.84,
+    "tp_price": 168.0229
+  },
   "BAC": {
     "harga_sinyal": 46.8,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -123,6 +379,70 @@
     "tp_pct": 0.57,
     "tp_price": 167.9524
   },
+  "BG": {
+    "harga_sinyal": 89.38,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 26.5,
+    "sl_price": 83.1234,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "BG",
+    "tp_pct": 4.95,
+    "tp_price": 93.8055
+  },
+  "BKNG": {
+    "harga_sinyal": 148.69,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.89,
+    "sl_price": 138.2817,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "BKNG",
+    "tp_pct": 2.88,
+    "tp_price": 152.9795
+  },
+  "BKR": {
+    "harga_sinyal": 47.68,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 11.83,
+    "sl_price": 44.3424,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "BKR",
+    "tp_pct": 0.26,
+    "tp_price": 47.8044
+  },
+  "BNY": {
+    "harga_sinyal": 143.59,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 28.75,
+    "sl_price": 133.5387,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "BNY",
+    "tp_pct": 3.45,
+    "tp_price": 148.5476
+  },
   "BRIS.JK": {
     "harga_sinyal": 1130.0,
     "hari_berjalan": 1,
@@ -161,6 +481,166 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "BRPT.JK"
   },
+  "C": {
+    "harga_sinyal": 115.24,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.78,
+    "sl_price": 107.1732,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "C",
+    "tp_pct": 2.56,
+    "tp_price": 118.1914
+  },
+  "CAT": {
+    "harga_sinyal": 563.69,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.38,
+    "sl_price": 524.2317,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CAT",
+    "tp_pct": 1.24,
+    "tp_price": 570.7062
+  },
+  "CDNS": {
+    "harga_sinyal": 290.14,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 34.54,
+    "sl_price": 269.8302,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CDNS",
+    "tp_pct": 6.63,
+    "tp_price": 309.381
+  },
+  "CE": {
+    "harga_sinyal": 45.78,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.78,
+    "sl_price": 42.5754,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CE",
+    "tp_pct": 3.85,
+    "tp_price": 47.5424
+  },
+  "CEG": {
+    "harga_sinyal": 243.23,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.87,
+    "sl_price": 226.2039,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CEG",
+    "tp_pct": 5.83,
+    "tp_price": 257.4145
+  },
+  "CF": {
+    "harga_sinyal": 117.76,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 7.58,
+    "sl_price": 109.5168,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CF",
+    "tp_pct": 1.23,
+    "tp_price": 119.2109
+  },
+  "CFG": {
+    "harga_sinyal": 58.35,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.78,
+    "sl_price": 54.2655,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CFG",
+    "tp_pct": 6.59,
+    "tp_price": 62.1952
+  },
+  "CI": {
+    "harga_sinyal": 269.63,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.4,
+    "sl_price": 250.7559,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CI",
+    "tp_pct": 4.04,
+    "tp_price": 280.5258
+  },
+  "CMI": {
+    "harga_sinyal": 431.11,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.88,
+    "sl_price": 400.9323,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CMI",
+    "tp_pct": 1.64,
+    "tp_price": 438.1768
+  },
+  "CNC": {
+    "harga_sinyal": 62.65,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 26.86,
+    "sl_price": 58.2645,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CNC",
+    "tp_pct": 7.22,
+    "tp_price": 67.1748
+  },
   "COIN.JK": {
     "harga_sinyal": 332.0,
     "hari_berjalan": 0,
@@ -177,6 +657,22 @@
     "tp_pct": 8.81,
     "tp_price": 361.2381
   },
+  "COP": {
+    "harga_sinyal": 136.01,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 13.3,
+    "sl_price": 126.4893,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "COP",
+    "tp_pct": 0.67,
+    "tp_price": 136.9189
+  },
   "CPIN.JK": {
     "harga_sinyal": 2310.0,
     "hari_berjalan": 1,
@@ -188,9 +684,41 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "CPIN.JK"
   },
+  "CPT": {
+    "harga_sinyal": 98.27,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 6.74,
+    "sl_price": 91.3911,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CPT",
+    "tp_pct": 0.09,
+    "tp_price": 98.3629
+  },
+  "CRH": {
+    "harga_sinyal": 93.65,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 7.2,
+    "sl_price": 87.0945,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CRH",
+    "tp_pct": 0.6,
+    "tp_price": 94.2161
+  },
   "CRM": {
     "harga_sinyal": 180.23,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -247,6 +775,102 @@
     "tp_pct": 3.42,
     "tp_price": 374.381
   },
+  "CVS": {
+    "harga_sinyal": 83.77,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 6.48,
+    "sl_price": 77.9061,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "CVS",
+    "tp_pct": 0.63,
+    "tp_price": 84.2995
+  },
+  "DAL": {
+    "harga_sinyal": 80.61,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 22.27,
+    "sl_price": 74.9673,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DAL",
+    "tp_pct": 5.66,
+    "tp_price": 85.1738
+  },
+  "DDOG": {
+    "harga_sinyal": 174.64,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.07,
+    "sl_price": 162.4152,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DDOG",
+    "tp_pct": 0.15,
+    "tp_price": 174.899
+  },
+  "DECK": {
+    "harga_sinyal": 75.99,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 48.75,
+    "sl_price": 70.6707,
+    "streak_saat_sinyal": 6,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DECK",
+    "tp_pct": 9.93,
+    "tp_price": 83.5348
+  },
+  "DKNG": {
+    "harga_sinyal": 17.65,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 12.45,
+    "sl_price": 16.4145,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DKNG",
+    "tp_pct": 1.01,
+    "tp_price": 17.8276
+  },
+  "DLR": {
+    "harga_sinyal": 166.4,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 22.89,
+    "sl_price": 154.752,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DLR",
+    "tp_pct": 3.84,
+    "tp_price": 172.7867
+  },
   "DOOH.JK": {
     "harga_sinyal": 204.0,
     "hari_berjalan": 0,
@@ -262,6 +886,22 @@
     "ticker": "DOOH.JK",
     "tp_pct": 4.2,
     "tp_price": 212.5714
+  },
+  "DOW": {
+    "harga_sinyal": 28.77,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.54,
+    "sl_price": 26.7561,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DOW",
+    "tp_pct": 4.91,
+    "tp_price": 30.1831
   },
   "DSSA.JK": {
     "harga_sinyal": 570.0,
@@ -279,6 +919,38 @@
     "tp_pct": 14.83,
     "tp_price": 654.5238
   },
+  "DVA": {
+    "harga_sinyal": 159.57,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 22.99,
+    "sl_price": 148.4001,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DVA",
+    "tp_pct": 5.64,
+    "tp_price": 168.5667
+  },
+  "DVN": {
+    "harga_sinyal": 43.31,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 8.41,
+    "sl_price": 40.2783,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "DVN",
+    "tp_pct": 0.07,
+    "tp_price": 43.3395
+  },
   "EMTK.JK": {
     "harga_sinyal": 272.0,
     "hari_berjalan": 0,
@@ -295,20 +967,233 @@
     "tp_pct": 3.75,
     "tp_price": 282.1905
   },
-  "GOOGL": {
-    "harga_sinyal": 285.39,
+  "EOG": {
+    "harga_sinyal": 149.61,
     "hari_berjalan": 0,
+    "has_gap": false,
     "indikator_pemicu": [
       "ma_pullback"
     ],
     "market": "us",
+    "score": 7.25,
+    "sl_price": 139.1373,
     "streak_saat_sinyal": 1,
-    "tanggal_sinyal": "2026-12-04",
-    "ticker": "GOOGL"
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "EOG",
+    "tp_pct": 0.86,
+    "tp_price": 150.8924
+  },
+  "EQIX": {
+    "harga_sinyal": 1007.85,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 8.14,
+    "sl_price": 937.3005,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "EQIX",
+    "tp_pct": 0.91,
+    "tp_price": 1017.0703
+  },
+  "ETN": {
+    "harga_sinyal": 328.21,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 19.05,
+    "sl_price": 305.2353,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ETN",
+    "tp_pct": 3.6,
+    "tp_price": 340.0107
+  },
+  "EXE": {
+    "harga_sinyal": 83.54,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 25.29,
+    "sl_price": 77.6922,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "EXE",
+    "tp_pct": 2.26,
+    "tp_price": 85.4313
+  },
+  "FCX": {
+    "harga_sinyal": 52.54,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.94,
+    "sl_price": 48.8622,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FCX",
+    "tp_pct": 2.81,
+    "tp_price": 54.0152
+  },
+  "FICO": {
+    "harga_sinyal": 653.25,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 40.11,
+    "sl_price": 607.5225,
+    "streak_saat_sinyal": 6,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FICO",
+    "tp_pct": 6.87,
+    "tp_price": 698.1386
+  },
+  "FIS": {
+    "harga_sinyal": 25.78,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 28.39,
+    "sl_price": 23.9754,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FIS",
+    "tp_pct": 6.58,
+    "tp_price": 27.4757
+  },
+  "FITB": {
+    "harga_sinyal": 49.43,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.65,
+    "sl_price": 45.9699,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FITB",
+    "tp_pct": 4.98,
+    "tp_price": 51.8929
+  },
+  "FLEX": {
+    "harga_sinyal": 69.55,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 24.7,
+    "sl_price": 64.6815,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FLEX",
+    "tp_pct": 6.51,
+    "tp_price": 74.0743
+  },
+  "FSLR": {
+    "harga_sinyal": 147.14,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 31.25,
+    "sl_price": 136.8402,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "FSLR",
+    "tp_pct": 8.39,
+    "tp_price": 159.4819
+  },
+  "GDDY": {
+    "harga_sinyal": 100.47,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.08,
+    "sl_price": 93.4371,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "GDDY",
+    "tp_pct": 5.34,
+    "tp_price": 105.8333
+  },
+  "GEV": {
+    "harga_sinyal": 731.42,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 24.38,
+    "sl_price": 680.2206,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "GEV",
+    "tp_pct": 6.03,
+    "tp_price": 775.5033
+  },
+  "GIS": {
+    "harga_sinyal": 33.2,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 16.95,
+    "sl_price": 30.876,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "GIS",
+    "tp_pct": 4.16,
+    "tp_price": 34.5824
+  },
+  "GLW": {
+    "harga_sinyal": 107.1,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.56,
+    "sl_price": 99.603,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "GLW",
+    "tp_pct": 2.61,
+    "tp_price": 109.8916
   },
   "GS": {
     "harga_sinyal": 819.5,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -316,6 +1201,70 @@
     "streak_saat_sinyal": 2,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "GS"
+  },
+  "HAL": {
+    "harga_sinyal": 31.29,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 11.72,
+    "sl_price": 29.0997,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "HAL",
+    "tp_pct": 1.67,
+    "tp_price": 31.8126
+  },
+  "HBAN": {
+    "harga_sinyal": 14.06,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 45.42,
+    "sl_price": 13.0758,
+    "streak_saat_sinyal": 6,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "HBAN",
+    "tp_pct": 6.96,
+    "tp_price": 15.0386
+  },
+  "HPE": {
+    "harga_sinyal": 43.97,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 19.47,
+    "sl_price": 40.8921,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "HPE",
+    "tp_pct": 4.1,
+    "tp_price": 45.7724
+  },
+  "HRL": {
+    "harga_sinyal": 19.84,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 37.33,
+    "sl_price": 18.4512,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "HRL",
+    "tp_pct": 11.77,
+    "tp_price": 22.1752
   },
   "INDY.JK": {
     "harga_sinyal": 1630.0,
@@ -365,6 +1314,70 @@
     "tp_pct": 4.13,
     "tp_price": 6429.7619
   },
+  "INTC": {
+    "harga_sinyal": 55.64,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.67,
+    "sl_price": 51.7452,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "INTC",
+    "tp_pct": 4.0,
+    "tp_price": 57.8681
+  },
+  "INTU": {
+    "harga_sinyal": 273.77,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.42,
+    "sl_price": 254.6061,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "INTU",
+    "tp_pct": 10.4,
+    "tp_price": 302.2376
+  },
+  "IP": {
+    "harga_sinyal": 32.05,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.35,
+    "sl_price": 29.8065,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "IP",
+    "tp_pct": 1.72,
+    "tp_price": 32.6029
+  },
+  "IRM": {
+    "harga_sinyal": 105.11,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.64,
+    "sl_price": 97.7523,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "IRM",
+    "tp_pct": 3.04,
+    "tp_price": 108.3048
+  },
   "ISAT.JK": {
     "harga_sinyal": 1430.0,
     "hari_berjalan": 1,
@@ -375,6 +1388,22 @@
     "streak_saat_sinyal": 2,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "ISAT.JK"
+  },
+  "ISRG": {
+    "harga_sinyal": 419.33,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 11.25,
+    "sl_price": 389.9769,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ISRG",
+    "tp_pct": 2.5,
+    "tp_price": 429.7976
   },
   "JARR.JK": {
     "harga_sinyal": 2170.0,
@@ -391,6 +1420,38 @@
     "ticker": "JARR.JK",
     "tp_pct": 4.67,
     "tp_price": 2271.4286
+  },
+  "JBL": {
+    "harga_sinyal": 236.45,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 20.31,
+    "sl_price": 219.8985,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "JBL",
+    "tp_pct": 3.87,
+    "tp_price": 245.594
+  },
+  "JCI": {
+    "harga_sinyal": 137.04,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.59,
+    "sl_price": 127.4472,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "JCI",
+    "tp_pct": 1.68,
+    "tp_price": 139.349
   },
   "JPFA.JK": {
     "harga_sinyal": 1405.0,
@@ -410,7 +1471,7 @@
   },
   "JPM": {
     "harga_sinyal": 317.85,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -418,6 +1479,54 @@
     "streak_saat_sinyal": 2,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "JPM"
+  },
+  "KEY": {
+    "harga_sinyal": 19.05,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 41.04,
+    "sl_price": 17.7165,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "KEY",
+    "tp_pct": 6.21,
+    "tp_price": 20.2337
+  },
+  "KKR": {
+    "harga_sinyal": 92.84,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.11,
+    "sl_price": 86.3412,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "KKR",
+    "tp_pct": 2.69,
+    "tp_price": 95.3376
+  },
+  "KLAC": {
+    "harga_sinyal": 140.18,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 17.28,
+    "sl_price": 130.3674,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "KLAC",
+    "tp_pct": 3.75,
+    "tp_price": 145.4348
   },
   "KLBF.JK": {
     "harga_sinyal": 775.0,
@@ -429,6 +1538,86 @@
     "streak_saat_sinyal": 1,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "KLBF.JK"
+  },
+  "LEN": {
+    "harga_sinyal": 78.57,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.45,
+    "sl_price": 73.0701,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "LEN",
+    "tp_pct": 6.01,
+    "tp_price": 83.2905
+  },
+  "LITE": {
+    "harga_sinyal": 552.29,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 13.27,
+    "sl_price": 513.6297,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "LITE",
+    "tp_pct": 1.11,
+    "tp_price": 558.3952
+  },
+  "LRCX": {
+    "harga_sinyal": 190.42,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 29.02,
+    "sl_price": 177.0906,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "LRCX",
+    "tp_pct": 8.53,
+    "tp_price": 206.6675
+  },
+  "LULU": {
+    "harga_sinyal": 96.89,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 40.24,
+    "sl_price": 90.1077,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "LULU",
+    "tp_pct": 8.98,
+    "tp_price": 105.5886
+  },
+  "LYB": {
+    "harga_sinyal": 53.38,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 41.48,
+    "sl_price": 49.6434,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "LYB",
+    "tp_pct": 8.38,
+    "tp_price": 57.8533
   },
   "MAPA.JK": {
     "harga_sinyal": 615.0,
@@ -446,6 +1635,22 @@
     "tp_pct": 0.35,
     "tp_price": 617.1429
   },
+  "MDB": {
+    "harga_sinyal": 257.13,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 49.67,
+    "sl_price": 239.1309,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MDB",
+    "tp_pct": 19.57,
+    "tp_price": 307.4429
+  },
   "MDIA.JK": {
     "harga_sinyal": 61.0,
     "hari_berjalan": 0,
@@ -462,16 +1667,21 @@
     "tp_pct": 9.29,
     "tp_price": 66.6667
   },
-  "META": {
-    "harga_sinyal": 625.7,
+  "MELI": {
+    "harga_sinyal": 1467.1,
     "hari_berjalan": 0,
+    "has_gap": false,
     "indikator_pemicu": [
       "ma_pullback"
     ],
     "market": "us",
-    "streak_saat_sinyal": 3,
-    "tanggal_sinyal": "2026-12-04",
-    "ticker": "META"
+    "score": 20.03,
+    "sl_price": 1364.403,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MELI",
+    "tp_pct": 0.55,
+    "tp_price": 1475.2329
   },
   "MINA.JK": {
     "harga_sinyal": 146.0,
@@ -505,9 +1715,57 @@
     "tp_pct": 53.43,
     "tp_price": 340.619
   },
+  "MOS": {
+    "harga_sinyal": 20.81,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 8.15,
+    "sl_price": 19.3533,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MOS",
+    "tp_pct": 0.82,
+    "tp_price": 20.9816
+  },
+  "MPC": {
+    "harga_sinyal": 370.3,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.03,
+    "sl_price": 344.379,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MPC",
+    "tp_pct": 2.26,
+    "tp_price": 378.6618
+  },
+  "MRVL": {
+    "harga_sinyal": 146.71,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 12.91,
+    "sl_price": 136.4403,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MRVL",
+    "tp_pct": 0.65,
+    "tp_price": 147.6648
+  },
   "MS": {
     "harga_sinyal": 169.9,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -518,7 +1776,7 @@
   },
   "MSFT": {
     "harga_sinyal": 450.0,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -526,6 +1784,22 @@
     "streak_saat_sinyal": 2,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "MSFT"
+  },
+  "MTB": {
+    "harga_sinyal": 204.05,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 31.91,
+    "sl_price": 189.7665,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MTB",
+    "tp_pct": 4.44,
+    "tp_price": 213.1093
   },
   "MTEL.JK": {
     "harga_sinyal": 252.0,
@@ -542,6 +1816,22 @@
     "ticker": "MTEL.JK",
     "tp_pct": 13.42,
     "tp_price": 285.8095
+  },
+  "MU": {
+    "harga_sinyal": 678.12,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 19.11,
+    "sl_price": 630.6516,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "MU",
+    "tp_pct": 4.29,
+    "tp_price": 707.2148
   },
   "NCKL.JK": {
     "harga_sinyal": 705.0,
@@ -561,7 +1851,7 @@
   },
   "NFLX": {
     "harga_sinyal": 57.98,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -570,9 +1860,25 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "NFLX"
   },
+  "NKE": {
+    "harga_sinyal": 34.19,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 23.09,
+    "sl_price": 31.7967,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "NKE",
+    "tp_pct": 5.55,
+    "tp_price": 36.086
+  },
   "NOW": {
     "harga_sinyal": 84.46,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -581,9 +1887,25 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "NOW"
   },
+  "NTRS": {
+    "harga_sinyal": 166.17,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 19.72,
+    "sl_price": 154.5381,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "NTRS",
+    "tp_pct": 2.64,
+    "tp_price": 170.5529
+  },
   "NVDA": {
     "harga_sinyal": 138.81,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -592,9 +1914,41 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "NVDA"
   },
+  "NVR": {
+    "harga_sinyal": 5569.0801,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 18.57,
+    "sl_price": 5179.2445,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "NVR",
+    "tp_pct": 4.26,
+    "tp_price": 5806.4119
+  },
+  "ON": {
+    "harga_sinyal": 63.94,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 23.47,
+    "sl_price": 59.4642,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ON",
+    "tp_pct": 5.69,
+    "tp_price": 67.58
+  },
   "ORCL": {
     "harga_sinyal": 97.52,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -635,6 +1989,38 @@
     "tp_pct": 16.98,
     "tp_price": 3509.5238
   },
+  "PEP": {
+    "harga_sinyal": 137.65,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 10.64,
+    "sl_price": 128.0145,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "PEP",
+    "tp_pct": 2.1,
+    "tp_price": 140.5349
+  },
+  "PFG": {
+    "harga_sinyal": 107.19,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 21.48,
+    "sl_price": 99.6867,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "PFG",
+    "tp_pct": 2.45,
+    "tp_price": 109.818
+  },
   "PGEO.JK": {
     "harga_sinyal": 865.0,
     "hari_berjalan": 0,
@@ -650,6 +2036,22 @@
     "ticker": "PGEO.JK",
     "tp_pct": 3.72,
     "tp_price": 897.1429
+  },
+  "PNC": {
+    "harga_sinyal": 210.85,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 32.14,
+    "sl_price": 196.0905,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "PNC",
+    "tp_pct": 5.34,
+    "tp_price": 222.0995
   },
   "PTRO.JK": {
     "harga_sinyal": 2310.0,
@@ -667,9 +2069,25 @@
     "tp_pct": 2.33,
     "tp_price": 2363.8095
   },
+  "Q": {
+    "harga_sinyal": 110.45,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 19.8,
+    "sl_price": 102.7185,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "Q",
+    "tp_pct": 5.07,
+    "tp_price": 116.0532
+  },
   "QCOM": {
     "harga_sinyal": 161.97,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -677,6 +2095,86 @@
     "streak_saat_sinyal": 1,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "QCOM"
+  },
+  "RF": {
+    "harga_sinyal": 26.2,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 31.26,
+    "sl_price": 24.366,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "RF",
+    "tp_pct": 4.94,
+    "tp_price": 27.4931
+  },
+  "RIVN": {
+    "harga_sinyal": 11.84,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.01,
+    "sl_price": 11.0112,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "RIVN",
+    "tp_pct": 3.38,
+    "tp_price": 12.24
+  },
+  "RJF": {
+    "harga_sinyal": 159.48,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.96,
+    "sl_price": 148.3164,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "RJF",
+    "tp_pct": 2.38,
+    "tp_price": 163.2781
+  },
+  "ROK": {
+    "harga_sinyal": 390.82,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 10.32,
+    "sl_price": 363.4626,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ROK",
+    "tp_pct": 0.3,
+    "tp_price": 391.9787
+  },
+  "ROST": {
+    "harga_sinyal": 196.77,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 59.3,
+    "sl_price": 182.9961,
+    "streak_saat_sinyal": 6,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "ROST",
+    "tp_pct": 12.72,
+    "tp_price": 221.8029
   },
   "SINI.JK": {
     "harga_sinyal": 9425.0,
@@ -694,6 +2192,38 @@
     "tp_pct": 2.24,
     "tp_price": 9635.7143
   },
+  "SLB": {
+    "harga_sinyal": 47.35,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 22.03,
+    "sl_price": 44.0355,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SLB",
+    "tp_pct": 3.1,
+    "tp_price": 48.8157
+  },
+  "SMCI": {
+    "harga_sinyal": 23.08,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 33.1,
+    "sl_price": 21.4644,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SMCI",
+    "tp_pct": 9.6,
+    "tp_price": 25.2962
+  },
   "SMIL.JK": {
     "harga_sinyal": 372.0,
     "hari_berjalan": 0,
@@ -710,6 +2240,230 @@
     "tp_pct": 7.65,
     "tp_price": 400.4762
   },
+  "SNA": {
+    "harga_sinyal": 357.18,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 7.84,
+    "sl_price": 332.1774,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SNA",
+    "tp_pct": 1.06,
+    "tp_price": 360.962
+  },
+  "SNDK": {
+    "harga_sinyal": 90.83,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 23.4,
+    "sl_price": 84.4719,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SNDK",
+    "tp_pct": 6.79,
+    "tp_price": 96.9991
+  },
+  "SNOW": {
+    "harga_sinyal": 282.53,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 6.26,
+    "sl_price": 262.7529,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SNOW",
+    "tp_pct": 0.21,
+    "tp_price": 283.1233
+  },
+  "SNPS": {
+    "harga_sinyal": 399.9,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 40.68,
+    "sl_price": 371.907,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SNPS",
+    "tp_pct": 8.18,
+    "tp_price": 432.631
+  },
+  "SOFI": {
+    "harga_sinyal": 12.69,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 47.34,
+    "sl_price": 11.8017,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SOFI",
+    "tp_pct": 12.02,
+    "tp_price": 14.2148
+  },
+  "STT": {
+    "harga_sinyal": 160.74,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 24.26,
+    "sl_price": 149.4882,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "STT",
+    "tp_pct": 3.14,
+    "tp_price": 165.7838
+  },
+  "STX": {
+    "harga_sinyal": 509.63,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.88,
+    "sl_price": 473.9559,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "STX",
+    "tp_pct": 2.27,
+    "tp_price": 521.2014
+  },
+  "SW": {
+    "harga_sinyal": 41.25,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 9.72,
+    "sl_price": 38.3625,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SW",
+    "tp_pct": 0.99,
+    "tp_price": 41.6566
+  },
+  "SWKS": {
+    "harga_sinyal": 78.2,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 22.07,
+    "sl_price": 72.726,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SWKS",
+    "tp_pct": 5.84,
+    "tp_price": 82.7671
+  },
+  "SYK": {
+    "harga_sinyal": 313.87,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 6.92,
+    "sl_price": 291.8991,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "SYK",
+    "tp_pct": 1.59,
+    "tp_price": 318.8462
+  },
+  "TEAM": {
+    "harga_sinyal": 133.37,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 43.82,
+    "sl_price": 124.0341,
+    "streak_saat_sinyal": 4,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TEAM",
+    "tp_pct": 7.98,
+    "tp_price": 144.0138
+  },
+  "TEL": {
+    "harga_sinyal": 211.74,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 6.0,
+    "sl_price": 196.9182,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TEL",
+    "tp_pct": 0.79,
+    "tp_price": 213.4223
+  },
+  "TER": {
+    "harga_sinyal": 221.81,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 24.48,
+    "sl_price": 206.2833,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TER",
+    "tp_pct": 6.07,
+    "tp_price": 235.2845
+  },
+  "TFC": {
+    "harga_sinyal": 45.73,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 27.92,
+    "sl_price": 42.5289,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TFC",
+    "tp_pct": 4.86,
+    "tp_price": 47.9544
+  },
   "TINS.JK": {
     "harga_sinyal": 3230.0,
     "hari_berjalan": 0,
@@ -725,6 +2479,22 @@
     "ticker": "TINS.JK",
     "tp_pct": 0.6,
     "tp_price": 3249.5238
+  },
+  "TJX": {
+    "harga_sinyal": 137.27,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 5.71,
+    "sl_price": 127.6611,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TJX",
+    "tp_pct": 0.39,
+    "tp_price": 137.7994
   },
   "TLKM.JK": {
     "harga_sinyal": 2080.0,
@@ -753,9 +2523,153 @@
     "tanggal_sinyal": "2026-12-04",
     "ticker": "TOWR.JK"
   },
+  "TPL": {
+    "harga_sinyal": 273.29,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 10.17,
+    "sl_price": 254.1597,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TPL",
+    "tp_pct": 0.34,
+    "tp_price": 274.2313
+  },
+  "TPR": {
+    "harga_sinyal": 125.17,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.66,
+    "sl_price": 116.4081,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TPR",
+    "tp_pct": 3.46,
+    "tp_price": 129.5045
+  },
+  "TROW": {
+    "harga_sinyal": 102.76,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 18.0,
+    "sl_price": 95.5668,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TROW",
+    "tp_pct": 3.42,
+    "tp_price": 106.271
+  },
+  "TSCO": {
+    "harga_sinyal": 34.79,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.9,
+    "sl_price": 32.3547,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TSCO",
+    "tp_pct": 8.64,
+    "tp_price": 37.7975
+  },
+  "TSLA": {
+    "harga_sinyal": 368.12,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 35.35,
+    "sl_price": 342.3516,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TSLA",
+    "tp_pct": 5.75,
+    "tp_price": 389.2833
+  },
+  "TSM": {
+    "harga_sinyal": 340.8,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 30.7,
+    "sl_price": 316.944,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TSM",
+    "tp_pct": 8.19,
+    "tp_price": 368.7005
+  },
+  "TT": {
+    "harga_sinyal": 405.71,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 14.8,
+    "sl_price": 377.3103,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TT",
+    "tp_pct": 1.46,
+    "tp_price": 411.6496
+  },
+  "TTD": {
+    "harga_sinyal": 14.19,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 9.94,
+    "sl_price": 13.1967,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TTD",
+    "tp_pct": 3.43,
+    "tp_price": 14.6762
+  },
+  "TWLO": {
+    "harga_sinyal": 182.08,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 34.77,
+    "sl_price": 169.3344,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TWLO",
+    "tp_pct": 6.55,
+    "tp_price": 194.0024
+  },
   "TXN": {
     "harga_sinyal": 282.19,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -763,6 +2677,86 @@
     "streak_saat_sinyal": 1,
     "tanggal_sinyal": "2026-12-04",
     "ticker": "TXN"
+  },
+  "TXT": {
+    "harga_sinyal": 80.81,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 15.26,
+    "sl_price": 75.1533,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "TXT",
+    "tp_pct": 2.58,
+    "tp_price": 82.8957
+  },
+  "UAL": {
+    "harga_sinyal": 102.0,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 25.09,
+    "sl_price": 94.86,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "UAL",
+    "tp_pct": 7.0,
+    "tp_price": 109.1381
+  },
+  "UBER": {
+    "harga_sinyal": 63.86,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 30.92,
+    "sl_price": 59.3898,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "UBER",
+    "tp_pct": 5.09,
+    "tp_price": 67.1129
+  },
+  "USB": {
+    "harga_sinyal": 56.15,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 27.74,
+    "sl_price": 52.2195,
+    "streak_saat_sinyal": 3,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "USB",
+    "tp_pct": 4.57,
+    "tp_price": 58.7138
+  },
+  "VICI": {
+    "harga_sinyal": 24.47,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 5.17,
+    "sl_price": 22.7571,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "VICI",
+    "tp_pct": 0.83,
+    "tp_price": 24.6743
   },
   "VKTR.JK": {
     "harga_sinyal": 292.0,
@@ -780,9 +2774,57 @@
     "tp_pct": 3.36,
     "tp_price": 301.8095
   },
+  "VMC": {
+    "harga_sinyal": 280.97,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 8.71,
+    "sl_price": 261.3021,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "VMC",
+    "tp_pct": 1.01,
+    "tp_price": 283.8038
+  },
+  "VRT": {
+    "harga_sinyal": 174.77,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 30.95,
+    "sl_price": 162.5361,
+    "streak_saat_sinyal": 2,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "VRT",
+    "tp_pct": 8.9,
+    "tp_price": 190.3211
+  },
+  "WDAY": {
+    "harga_sinyal": 171.19,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 26.28,
+    "sl_price": 159.2067,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "WDAY",
+    "tp_pct": 6.05,
+    "tp_price": 181.5395
+  },
   "WFC": {
     "harga_sinyal": 80.59,
-    "hari_berjalan": 0,
+    "hari_berjalan": 1,
     "indikator_pemicu": [
       "ma_pullback"
     ],
@@ -806,5 +2848,37 @@
     "ticker": "WIFI.JK",
     "tp_pct": 0.03,
     "tp_price": 840.2381
+  },
+  "WSM": {
+    "harga_sinyal": 188.98,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 52.37,
+    "sl_price": 175.7514,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "WSM",
+    "tp_pct": 20.0,
+    "tp_price": 226.7752
+  },
+  "XOM": {
+    "harga_sinyal": 162.15,
+    "hari_berjalan": 0,
+    "has_gap": false,
+    "indikator_pemicu": [
+      "ma_pullback"
+    ],
+    "market": "us",
+    "score": 7.47,
+    "sl_price": 150.7995,
+    "streak_saat_sinyal": 1,
+    "tanggal_sinyal": "2026-12-07",
+    "ticker": "XOM",
+    "tp_pct": 0.3,
+    "tp_price": 162.6345
   }
 }

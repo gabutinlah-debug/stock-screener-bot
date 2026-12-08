@@ -54,5 +54,33 @@
     "reasons": [
       "Kembali ke SMA 21 (1,489.05)"
     ]
+  },
+  {
+    "ticker": "GOOGL",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 285.39,
+    "exit_close": 287.75,
+    "return_pct": 0.83,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (285.19)"
+    ]
+  },
+  {
+    "ticker": "META",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-07",
+    "harga_sinyal": 625.7,
+    "exit_close": 650.6,
+    "return_pct": 3.98,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (622.07)"
+    ]
   }
 ]
