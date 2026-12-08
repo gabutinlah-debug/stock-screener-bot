@@ -286,12 +286,87 @@ def detect_market_reference_dates(
     return common_dates[-lookback:]
 
 
+def _compute_dmi_adx(df: pd.DataFrame, period: int = 14) -> tuple[float | None, float | None, float | None, bool]:
+    """Menghitung Wilder's DMI (DI+, DI-) dan ADX(14) + arah ADX naik/turun."""
+    if not all(col in df.columns for col in ("High", "Low", "Close")):
+        return None, None, None, False
+    sub = df[["High", "Low", "Close"]].dropna()
+    if len(sub) < period * 2 + 2:
+        return None, None, None, False
+
+    high = sub["High"]
+    low = sub["Low"]
+    prev_close = sub["Close"].shift(1)
+
+    up_move = high.diff()
+    down_move = -low.diff()
+
+    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
+    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
+
+    tr = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()],
+        axis=1,
+    ).max(axis=1)
+
+    atr = tr.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    smooth_plus = plus_dm.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    smooth_minus = minus_dm.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+
+    atr_safe = atr.replace(0.0, pd.NA)
+    di_plus = (100.0 * smooth_plus / atr_safe).astype(float)
+    di_minus = (100.0 * smooth_minus / atr_safe).astype(float)
+
+    di_sum = (di_plus + di_minus).replace(0.0, pd.NA)
+    dx = (100.0 * (di_plus - di_minus).abs() / di_sum).fillna(0.0)
+    adx_series = dx.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+
+    dip_val = di_plus.iloc[-1]
+    dim_val = di_minus.iloc[-1]
+    adx_now = adx_series.iloc[-1]
+    adx_prev = adx_series.iloc[-2]
+    if any(pd.isna(v) for v in (dip_val, dim_val, adx_now, adx_prev)):
+        return None, None, None, False
+
+    return (
+        round(float(dip_val), 1),
+        round(float(dim_val), 1),
+        round(float(adx_now), 1),
+        bool(float(adx_now) > float(adx_prev)),
+    )
+
+
+def _compute_stoch_rsi(closes: pd.Series, rsi_period: int = 14, stoch_period: int = 14, smooth_k: int = 3) -> float | None:
+    """Menghitung Stochastic RSI K (0-100)."""
+    if len(closes) < rsi_period + stoch_period + smooth_k + 2:
+        return None
+    delta = closes.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / rsi_period, min_periods=rsi_period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / rsi_period, min_periods=rsi_period, adjust=False).mean()
+
+    rs = avg_gain / avg_loss.replace(0.0, pd.NA)
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    rsi = rsi.where(avg_loss != 0.0, 100.0).fillna(50.0)
+
+    r_min = rsi.rolling(stoch_period).min()
+    r_max = rsi.rolling(stoch_period).max()
+    denom = (r_max - r_min).replace(0.0, pd.NA)
+    stoch_raw = (100.0 * (rsi - r_min) / denom).fillna(50.0)
+    k_val = stoch_raw.rolling(smooth_k).mean().iloc[-1]
+    if pd.isna(k_val):
+        return None
+    return round(float(k_val), 1)
+
+
 def build_market_snapshot(
     market_key: str,
     tickers: list[str],
     data_map: dict[str, pd.DataFrame],
     failed_tickers: list[str],
     config: dict[str, Any],
+    fundamentals_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Membangun snapshot JSON ringan berisi indikator siap-scan untuk bot Telegram instan."""
     market_cfg = (config.get("markets") or {}).get(market_key, {})
@@ -311,6 +386,18 @@ def build_market_snapshot(
     ref_dates = detect_market_reference_dates(data_map, lookback=20)
     as_of_date = ref_dates[-1] if ref_dates else datetime.now(timezone.utc).strftime("%Y-%m-%d")
     ref_date_set = set(ref_dates)
+
+    # Muat data fundamental mingguan jika sudah tersedia di cache/fundamentals_{market}.json
+    fund_dir = fundamentals_dir or (Path(__file__).resolve().parent / "cache")
+    fund_path = fund_dir / f"fundamentals_{market_key}.json"
+    fund_map: dict[str, dict[str, Any]] = {}
+    if fund_path.exists():
+        try:
+            loaded_f = json.loads(fund_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_f, dict):
+                fund_map = loaded_f
+        except Exception:
+            fund_map = {}
 
     stocks: list[dict[str, Any]] = []
     short_history_count = 0
@@ -342,11 +429,20 @@ def build_market_snapshot(
                 gap_count += 1
 
             sma5 = float(closes.rolling(5).mean().iloc[-1])
+            sma20 = float(closes.rolling(20).mean().iloc[-1])
+            std20 = float(closes.rolling(20).std(ddof=0).iloc[-1])
             sma21 = float(closes.rolling(21).mean().iloc[-1])
             sma63 = float(closes.rolling(63).mean().iloc[-1])
+            sma200 = float(closes.rolling(200).mean().iloc[-1])
             sma252 = float(closes.rolling(252).mean().iloc[-1])
-            if any(pd.isna(v) for v in (sma5, sma21, sma63, sma252)):
+            if any(pd.isna(v) for v in (sma5, sma20, std20, sma21, sma63, sma200, sma252)):
                 continue
+
+            bb_upper = sma20 + 2.0 * std20
+            bb_lower = max(0.0, sma20 - 2.0 * std20)
+            highs = df["High"].dropna() if "High" in df.columns else closes
+            hi20_val = highs.shift(1).rolling(20).max().iloc[-1]
+            hi20 = float(hi20_val) if not pd.isna(hi20_val) else last_close
 
             ma_below = sum(1 for v in (sma5, sma21, sma63, sma252) if last_close < v)
 
@@ -368,12 +464,15 @@ def build_market_snapshot(
             rsi14 = rsi_info.get("rsi")
             _, vol_info = vol_ind.check_entry(df)
             vol_ratio = vol_info.get("ratio")
+            dip, dim, adx_val, adx_up = _compute_dmi_adx(df, period=14)
+            srsi = _compute_stoch_rsi(closes)
 
             is_liquid = passes_liquidity_filter(df, min_avg_val, liq_lookback)
             if is_liquid:
                 liquid_count += 1
 
             short_code = ticker[:-3] if ticker.endswith(".JK") else ticker
+            f_data = fund_map.get(short_code) or {}
             stocks.append(
                 {
                     "t": ticker,
@@ -381,14 +480,29 @@ def build_market_snapshot(
                     "d": last_date,
                     "c": round(last_close, 4),
                     "m5": round(sma5, 4),
+                    "m20": round(sma20, 4),
                     "m21": round(sma21, 4),
                     "m63": round(sma63, 4),
+                    "m200": round(sma200, 4),
                     "m252": round(sma252, 4),
+                    "bbu": round(bb_upper, 4),
+                    "bbl": round(bb_lower, 4),
+                    "hi20": round(hi20, 4),
                     "mb": ma_below,
                     "ds": down_streak,
                     "us": up_streak,
                     "rsi": round(float(rsi14), 2) if rsi14 is not None else None,
+                    "srsi": srsi,
+                    "dip": dip,
+                    "dim": dim,
+                    "adx": adx_val,
+                    "adx_u": adx_up,
                     "vr": round(float(vol_ratio), 2) if vol_ratio is not None else None,
+                    "pe": f_data.get("pe"),
+                    "pbv": f_data.get("pbv"),
+                    "roe": f_data.get("roe"),
+                    "dy": f_data.get("dy"),
+                    "mc": f_data.get("mc"),
                     "liq": is_liquid,
                     "gap": has_gap,
                 }

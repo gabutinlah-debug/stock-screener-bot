@@ -58,6 +58,7 @@ def main() -> None:
             data_map=data_map,
             failed_tickers=failed,
             config=config,
+            fundamentals_dir=snap_dir,
         )
         snap_file = snap_dir / f"snapshot_{market_key}.json"
         save_snapshot(snapshot, str(snap_file))

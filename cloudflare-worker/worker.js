@@ -1,9 +1,9 @@
-// Cloudflare Worker untuk Bot Telegram Interaktif Screener Saham IDX & US
-// Membaca cache snapshot harian (< 1 detik!):
-// - Menampilkan SEMUA saham yang lolos filter (filter likuiditas opsional, default OFF)
-// - Mendukung filter Turun H-n (d1..d3), Naik H-n (u1..u3), atau Nonaktif (0)
-// - Aturan MA Pullback: Close < SMA 21 & di bawah >=3 dari 4 MA (5, 21, 63, 252)
-// - Aturan jual: kembali ke SMA 21, ATAU maks 10 hari bursa, ATAU stop loss -7%
+// Cloudflare Worker untuk Bot Telegram Screener Saham IDX & US
+// Fitur lengkap:
+// - Menu Gaya Trading (Teknikal 1-klik, Template Pak Purbaya 4-indikator custom,
+//   Fundamental/Value/Dividen, Hybrid, dan Custom Indikator Bebas)
+// - Membaca cache snapshot harian (< 1 detik) & profil bisnis on-demand saat klik Detail
+// - Link otomatis ke Stockbit (IDX) dan TradingView (US) + Cek Berita Saham
 //
 // Secrets/Variables di Cloudflare Worker Settings -> Variables and Secrets:
 // - TELEGRAM_TOKEN   : Token bot dari @BotFather
@@ -17,6 +17,53 @@ const INDICATOR_LABELS = {
   rsi_oversold: "RSI Oversold (<35)",
   volume_spike: "Volume Spike (>1.5x)",
 };
+
+const PURBAYA_KEYS = ["ma5_20", "bb_safe", "dmi_adx", "rsi_stoch"];
+const PURBAYA_LABELS = {
+  ma5_20: "MA5 & MA20 (Close > MA5 & MA20)",
+  bb_safe: "Bollinger Bands (Belum Kemahalan)",
+  dmi_adx: "DMI/ADX (DI+ > DI- & ADX ≥ 25)",
+  rsi_stoch: "RSI/StochRSI Oversold (≤35 / ≤30)",
+};
+
+const PRESET_DEFS = {
+  sd: {
+    name: "📉 Swing Diskon",
+    cat: "tech",
+    desc: "MA Pullback (di bawah ≥3 MA & Close < SMA21) + Turun H-1",
+  },
+  sr: {
+    name: "🔄 Swing Rebound",
+    cat: "tech",
+    desc: "Masih di bawah ≥3 MA & SMA21, tapi hari ini mulai berbalik naik (Naik H-1)",
+  },
+  up: {
+    name: "📈 Uptrend Pullback",
+    cat: "tech",
+    desc: "Tren besar masih naik (Close > SMA200), sedang diskon di bawah SMA21 & Turun H-1",
+  },
+  bo: {
+    name: "🚀 Breakout 20h",
+    cat: "tech",
+    desc: "Harga menembus tertinggi 20 hari terakhir + Volume > 1,5x + Naik H-1",
+  },
+  val: {
+    name: "💎 Value (Murah & Sehat)",
+    cat: "fund",
+    desc: "PER < 15x, PBV < 1,5x, dan ROE ≥ 10%",
+  },
+  div: {
+    name: "💰 Dividen ≥ 5%",
+    cat: "fund",
+    desc: "Dividend Yield ≥ 5% dan perusahaan untung (ROE ≥ 10%)",
+  },
+  hyb: {
+    name: "⭐ Hybrid: Bagus + Diskon",
+    cat: "fund",
+    desc: "Fundamental sehat (ROE ≥ 10%, PER < 20x) + lagi diskon (di bawah ≥3 MA & SMA21)",
+  },
+};
+
 const PRICE_OPTIONS = ["0", "100", "500", "1000"];
 const VALID_STREAKS = new Set(["0", "d1", "d2", "d3", "u1", "u2", "u3"]);
 const PAGE_SIZE = 10;
@@ -38,9 +85,14 @@ const BULAN_ID = [
   "Des",
 ];
 
-// Cache snapshot di memori worker selama 60 detik agar pindah halaman & Detail instan
 const SNAPSHOT_CACHE = new Map();
 const SNAPSHOT_TTL_MS = 60 * 1000;
+const PROFILE_CACHE = new Map();
+const PROFILE_TTL_MS = 5 * 60 * 1000;
+
+// ============================================================================
+// HELPER FORMAT & STATE
+// ============================================================================
 
 function normalizeStreakCode(raw) {
   const s = String(raw || "d1").toLowerCase();
@@ -49,7 +101,7 @@ function normalizeStreakCode(raw) {
   return "d1";
 }
 
-function decodeState(mask, modeChar, streakRaw, maxPriceStr, liqStr) {
+function decodeCustomState(mask, modeChar, streakRaw, maxPriceStr, liqStr) {
   const bits = (mask || "100").padEnd(3, "0").slice(0, 3);
   const selected = INDICATOR_KEYS.filter((_, idx) => bits[idx] === "1");
   const mode = modeChar === "O" ? "OR" : "AND";
@@ -75,6 +127,25 @@ function decodeState(mask, modeChar, streakRaw, maxPriceStr, liqStr) {
   };
 }
 
+function decodePurbayaState(mask, modeChar, maxPriceStr, liqStr) {
+  const bits = (mask || "1110").padEnd(4, "0").slice(0, 4);
+  const selected = PURBAYA_KEYS.filter((_, idx) => bits[idx] === "1");
+  const mode = modeChar === "O" ? "OR" : "AND";
+  const maxPrice = PRICE_OPTIONS.includes(String(maxPriceStr || "0"))
+    ? String(maxPriceStr || "0")
+    : "0";
+  const liq = liqStr === "1" ? "1" : "0";
+  return {
+    bits,
+    selected,
+    mode,
+    modeChar: mode === "OR" ? "O" : "A",
+    maxPrice,
+    liq,
+    liqOnly: liq === "1",
+  };
+}
+
 function toggleBit(bits, index) {
   const arr = bits.split("");
   arr[index] = arr[index] === "1" ? "0" : "1";
@@ -89,11 +160,22 @@ function nextDirectionStreak(currentCode, targetPrefix) {
   return `${targetPrefix}1`;
 }
 
+function nextPriceOption(cur) {
+  const idx = PRICE_OPTIONS.indexOf(String(cur || "0"));
+  return PRICE_OPTIONS[(idx + 1) % PRICE_OPTIONS.length];
+}
+
 function formatStreakLabel(streakCode) {
   if (streakCode === "0") return "Nonaktif (bebas naik/turun)";
   const n = streakCode.slice(1);
   if (streakCode.startsWith("u")) return `Naik H-${n} (≥${n} hari beruntun)`;
   return `Turun H-${n} (≥${n} hari beruntun)`;
+}
+
+function formatStreakText(ds, us) {
+  if (ds > 0) return `turun ${ds} hari`;
+  if (us > 0) return `naik ${us} hari`;
+  return "tetap";
 }
 
 function formatNumId(value, decimals = 0) {
@@ -106,13 +188,28 @@ function formatNumId(value, decimals = 0) {
 }
 
 function formatPriceId(price, currency) {
+  if (price === null || price === undefined || !Number.isFinite(Number(price))) return "-";
   if (currency === "Rp") return `Rp ${formatNumId(price, 0)}`;
   return `${currency}${formatNumId(price, 2)}`;
 }
 
 function formatShortPrice(price, currency) {
+  if (price === null || price === undefined || !Number.isFinite(Number(price))) return "-";
   if (currency === "Rp") return formatNumId(price, 0);
   return `${currency}${formatNumId(price, 2)}`;
+}
+
+function formatMarketCap(mc, currency) {
+  const n = Number(mc);
+  if (!n || !Number.isFinite(n)) return "-";
+  if (currency === "Rp") {
+    if (n >= 1e12) return `Rp ${formatNumId(n / 1e12, 1)} T`;
+    if (n >= 1e9) return `Rp ${formatNumId(n / 1e9, 0)} M`;
+    return `Rp ${formatNumId(n / 1e6, 0)} Jt`;
+  }
+  if (n >= 1e12) return `$${formatNumId(n / 1e12, 2)} T`;
+  if (n >= 1e9) return `$${formatNumId(n / 1e9, 1)} B`;
+  return `$${formatNumId(n / 1e6, 0)} M`;
 }
 
 function formatDateId(dateStr) {
@@ -123,7 +220,7 @@ function formatDateId(dateStr) {
   return `${HARI_ID[dt.getUTCDay()]}, ${d} ${BULAN_ID[m]} ${y}`;
 }
 
-function tradingViewUrl(shortCode, market) {
+function stockChartUrl(shortCode, market) {
   return market === "idx"
     ? `https://stockbit.com/symbol/${encodeURIComponent(shortCode)}`
     : `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(shortCode)}`;
@@ -144,90 +241,12 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function buildHomeKeyboard() {
-  return {
-    inline_keyboard: [
-      [
-        { text: "🇮🇩 Scan Saham Indo (IDX)", callback_data: "m:idx:100:A:d1:0:0" },
-        { text: "🇺🇸 Scan Saham AS (US)", callback_data: "m:us:100:A:d1:0:0" },
-      ],
-      [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
-    ],
-  };
-}
-
-const HOME_TEXT =
-  "👋 <b>Screener Saham IDX &amp; US</b>\n\n" +
-  "Pilih pasar yang ingin di-scan (hasil instan dari cache harian), atau cek berita sebuah saham:";
-
-const NEWS_PROMPT_IDX = "📰 [Berita IDX] Ketik kode saham Indonesia (contoh: BBCA):";
-const NEWS_PROMPT_US = "📰 [Berita US] Ketik kode saham AS (contoh: AAPL):";
-
-function buildNewsMarketKeyboard() {
-  return {
-    inline_keyboard: [
-      [
-        { text: "🇮🇩 Saham Indo", callback_data: "nm:idx" },
-        { text: "🇺🇸 Saham AS", callback_data: "nm:us" },
-      ],
-      [{ text: "⬅️ Kembali", callback_data: "home" }],
-    ],
-  };
-}
-
-function normalizeTicker(raw) {
-  return String(raw || "")
-    .trim()
-    .toUpperCase()
-    .replace(/^\$/, "")
-    .replace(/\.JK$/, "");
-}
-
-function isTickerLike(text) {
-  return /^\$?[A-Za-z]{1,5}([.-][A-Za-z]{1,2})?$/.test(String(text || "").trim());
-}
-
-function decodeXmlEntities(str) {
-  return String(str || "")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&amp;/g, "&");
-}
-
-function formatWib(dateStr) {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return "";
-  try {
-    return (
-      d.toLocaleString("id-ID", {
-        timeZone: "Asia/Jakarta",
-        day: "2-digit",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      }) + " WIB"
-    );
-  } catch {
-    return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
-  }
-}
-
 // ============================================================================
-// CACHE SNAPSHOT & EVALUASI SINYAL INSTAN
+// FETCH SNAPSHOT & PROFIL ON-DEMAND
 // ============================================================================
 
-async function fetchSnapshot(env, market) {
-  const key = market === "us" ? "us" : "idx";
-  const cached = SNAPSHOT_CACHE.get(key);
-  if (cached && Date.now() - cached.ts < SNAPSHOT_TTL_MS) {
-    return cached.data;
-  }
-
-  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/contents/cache/snapshot_${key}.json?ref=main`;
+async function fetchGithubRawJson(env, repoPath) {
+  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/contents/${repoPath}?ref=main`;
   const resp = await fetch(url, {
     headers: {
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -236,29 +255,172 @@ async function fetchSnapshot(env, market) {
     },
   });
   if (!resp.ok) {
-    throw new Error(
-      `Gagal membaca cache snapshot_${key}.json (HTTP ${resp.status}). Pastikan cache harian sudah pernah dijalankan & PAT punya izin Contents: Read-only.`
-    );
+    throw new Error(`Gagal membaca ${repoPath} (HTTP ${resp.status}).`);
   }
-  const data = await resp.json();
+  return resp.json();
+}
+
+async function fetchSnapshot(env, market) {
+  const key = market === "us" ? "us" : "idx";
+  const cached = SNAPSHOT_CACHE.get(key);
+  if (cached && Date.now() - cached.ts < SNAPSHOT_TTL_MS) return cached.data;
+  const data = await fetchGithubRawJson(env, `cache/snapshot_${key}.json`);
   SNAPSHOT_CACHE.set(key, { ts: Date.now(), data });
   return data;
 }
 
-function evaluateStock(stock, state, settings) {
+async function fetchProfiles(env, market) {
+  const key = market === "us" ? "us" : "idx";
+  const cached = PROFILE_CACHE.get(key);
+  if (cached && Date.now() - cached.ts < PROFILE_TTL_MS) return cached.data;
+  try {
+    const data = await fetchGithubRawJson(env, `cache/profiles_${key}.json`);
+    PROFILE_CACHE.set(key, { ts: Date.now(), data });
+    return data;
+  } catch {
+    return {};
+  }
+}
+
+// ============================================================================
+// EVALUASI PRESET, PAK PURBAYA, & CUSTOM
+// ============================================================================
+
+function computeBaseScore(stock, activeStreak) {
+  const close = Number(stock.c);
+  const sma21 = Number(stock.m21);
+  const distSma21Pct = sma21 > 0 ? ((close - sma21) / sma21) * 100.0 : 0;
+  let score = Math.min(Math.max(0, -distSma21Pct), 15.0) * 2.0;
+  if (stock.rsi !== null && stock.rsi !== undefined) {
+    score += Math.max(0, 50.0 - Number(stock.rsi)) * 0.8;
+  }
+  if (stock.vr !== null && stock.vr !== undefined && Number(stock.vr) > 1.0) {
+    score += Math.min(Number(stock.vr) - 1.0, 2.0) * 10.0;
+  }
+  score += Math.min(Math.max(activeStreak, 0), 5) * 3.0;
+  return Math.round(score * 100) / 100;
+}
+
+function evaluatePresetStock(stock, presetId, maxPrice, liqOnly, settings) {
   if (!stock) return null;
-  // Filter likuiditas hanya aktif bila user menyalakannya (default OFF = semua saham)
+  if (liqOnly && !stock.liq) return null;
+  const close = Number(stock.c);
+  const sma21 = Number(stock.m21);
+  if (!close || !sma21 || close <= 0 || sma21 <= 0) return null;
+  if (Number(maxPrice) > 0 && close >= Number(maxPrice)) return null;
+
+  const ds = Number(stock.ds || 0);
+  const us = Number(stock.us || 0);
+  const mb = Number(stock.mb || 0);
+  const sma200 = Number(stock.m200 || 0);
+  const hi20 = Number(stock.hi20 || 0);
+  const vr = stock.vr !== null && stock.vr !== undefined ? Number(stock.vr) : 0;
+  const pe = stock.pe !== null && stock.pe !== undefined ? Number(stock.pe) : null;
+  const pbv = stock.pbv !== null && stock.pbv !== undefined ? Number(stock.pbv) : null;
+  const roe = stock.roe !== null && stock.roe !== undefined ? Number(stock.roe) : null;
+  const dy = stock.dy !== null && stock.dy !== undefined ? Number(stock.dy) : null;
+
+  const minMaAbove = Number(settings.min_ma_above ?? 3);
+  const volMult = Number(settings.vol_multiplier ?? 1.5);
+  const slPct = Number(settings.stop_loss_pct ?? 0.07);
+
+  let ok = false;
+  let score = 0;
+
+  if (presetId === "sd") {
+    ok = close < sma21 && mb >= minMaAbove && ds >= 1;
+    score = computeBaseScore(stock, ds);
+  } else if (presetId === "sr") {
+    ok = close < sma21 && mb >= minMaAbove && us >= 1;
+    score = computeBaseScore(stock, us);
+  } else if (presetId === "up") {
+    ok = sma200 > 0 && close > sma200 && close < sma21 && ds >= 1;
+    score = computeBaseScore(stock, ds);
+  } else if (presetId === "bo") {
+    ok = hi20 > 0 && close >= hi20 && vr > volMult && us >= 1;
+    score = (vr * 15) + (us * 5) + (((close - hi20) / hi20) * 100);
+  } else if (presetId === "val") {
+    ok = pe !== null && pe > 0 && pe < 15 && pbv !== null && pbv > 0 && pbv < 1.5 && roe !== null && roe >= 10;
+    score = (roe || 0) + (15 - (pe || 15)) * 2 + (1.5 - (pbv || 1.5)) * 10;
+  } else if (presetId === "div") {
+    ok = dy !== null && dy >= 5 && roe !== null && roe >= 10;
+    score = (dy || 0) * 4 + (roe || 0) * 0.5;
+  } else if (presetId === "hyb") {
+    ok = roe !== null && roe >= 10 && pe !== null && pe > 0 && pe < 20 && close < sma21 && mb >= minMaAbove;
+    score = computeBaseScore(stock, ds) + (roe || 0) * 0.5;
+  }
+
+  if (!ok) return null;
+
+  const tp = sma21;
+  const tpPct = ((tp - close) / close) * 100.0;
+  const sl = Math.max(0.01, close * (1.0 - slPct));
+
+  return {
+    ...stock,
+    ds,
+    us,
+    tp,
+    tpPct,
+    sl,
+    score: Math.round(score * 100) / 100,
+  };
+}
+
+function evaluatePurbayaStock(stock, state) {
+  if (!stock) return null;
+  if (state.liqOnly && !stock.liq) return null;
+  const close = Number(stock.c);
+  if (!close || close <= 0) return null;
+  if (Number(state.maxPrice) > 0 && close >= Number(state.maxPrice)) return null;
+
+  const m5 = Number(stock.m5 || 0);
+  const m20 = Number(stock.m20 || 0);
+  const bbu = Number(stock.bbu || 0);
+  const dip = stock.dip !== null && stock.dip !== undefined ? Number(stock.dip) : null;
+  const dim = stock.dim !== null && stock.dim !== undefined ? Number(stock.dim) : null;
+  const adx = stock.adx !== null && stock.adx !== undefined ? Number(stock.adx) : null;
+  const rsi = stock.rsi !== null && stock.rsi !== undefined ? Number(stock.rsi) : null;
+  const srsi = stock.srsi !== null && stock.srsi !== undefined ? Number(stock.srsi) : null;
+
+  const checks = {
+    ma5_20: m5 > 0 && m20 > 0 && close > m5 && close > m20,
+    bb_safe: bbu > 0 && close < bbu,
+    dmi_adx: dip !== null && dim !== null && adx !== null && dip > dim && adx >= 25,
+    rsi_stoch: (rsi !== null && rsi <= 35) || (srsi !== null && srsi <= 30),
+  };
+
+  const triggered = state.selected.filter((k) => checks[k]);
+  const passesAnd = state.selected.length > 0 && triggered.length === state.selected.length;
+  const passesOr = triggered.length > 0;
+  if (!passesAnd && !passesOr) return null;
+
+  let score = triggered.length * 20;
+  if (adx !== null) score += Math.min(adx, 50) * (stock.adx_u ? 1.2 : 0.8);
+  if (dip !== null && dim !== null) score += Math.max(-10, Math.min(20, dip - dim));
+  if (checks.bb_safe && bbu > 0) score += Math.min(10, ((bbu - close) / close) * 100);
+
+  return {
+    ...stock,
+    checks,
+    triggeredCount: triggered.length,
+    passesAnd,
+    passesOr,
+    score: Math.round(score * 100) / 100,
+  };
+}
+
+function evaluateCustomStock(stock, state, settings) {
+  if (!stock) return null;
   if (state.liqOnly && !stock.liq) return null;
 
   const close = Number(stock.c);
   const sma21 = Number(stock.m21);
   if (!close || !sma21 || close <= 0 || sma21 <= 0) return null;
 
-  // Filter batas harga opsional
   const maxPrice = Number(state.maxPrice || 0);
   if (maxPrice > 0 && close >= maxPrice) return null;
 
-  // Filter Naik/Turun H-n (atau Nonaktif jika streakDir === "off")
   const ds = Number(stock.ds || 0);
   const us = Number(stock.us || 0);
   if (state.streakDir === "down" && ds < state.streakMin) return null;
@@ -269,7 +431,6 @@ function evaluateStock(stock, state, settings) {
   const volMult = Number(settings.vol_multiplier ?? 1.5);
 
   const checks = {
-    // MA Pullback wajib Close < SMA 21 & di bawah >= 3 dari 4 MA
     ma_pullback: close < sma21 && Number(stock.mb) >= minMaAbove,
     rsi_oversold:
       stock.rsi !== null && stock.rsi !== undefined && Number(stock.rsi) < rsiThreshold,
@@ -278,33 +439,17 @@ function evaluateStock(stock, state, settings) {
   };
 
   const triggered = state.selected.filter((k) => checks[k]);
-  const passesAnd =
-    state.selected.length > 0 && triggered.length === state.selected.length;
+  const passesAnd = state.selected.length > 0 && triggered.length === state.selected.length;
   const passesOr = triggered.length > 0;
   if (!passesAnd && !passesOr) return null;
 
-  // Target kembali ke SMA 21 & Stop Loss -7%
   const slPct = Number(settings.stop_loss_pct ?? 0.07);
   const tp = sma21;
   const tpPct = ((tp - close) / close) * 100.0;
   const sl = Math.max(0.01, close * (1.0 - slPct));
 
-  // Skor untuk mengurutkan hasil (jarak ke SMA21, RSI rendah, volume spike, panjang streak)
-  const distSma21Pct = ((close - sma21) / sma21) * 100.0;
-  let score = Math.min(Math.max(0, -distSma21Pct), 15.0) * 2.0;
-  if (stock.rsi !== null && stock.rsi !== undefined) {
-    score += Math.max(0, 50.0 - Number(stock.rsi)) * 0.8;
-  }
-  if (stock.vr !== null && stock.vr !== undefined && Number(stock.vr) > 1.0) {
-    score += Math.min(Number(stock.vr) - 1.0, 2.0) * 10.0;
-  }
   const activeStreak =
-    state.streakDir === "up"
-      ? us
-      : state.streakDir === "down"
-      ? ds
-      : Math.max(ds, us);
-  score += Math.min(Math.max(activeStreak, 0), 5) * 3.0;
+    state.streakDir === "up" ? us : state.streakDir === "down" ? ds : Math.max(ds, us);
 
   return {
     ...stock,
@@ -313,65 +458,418 @@ function evaluateStock(stock, state, settings) {
     tp,
     tpPct,
     sl,
-    distSma21Pct,
-    score: Math.round(score * 100) / 100,
+    score: computeBaseScore(stock, activeStreak),
     triggered,
     passesAnd,
     passesOr,
   };
 }
 
-function scanSnapshot(snapshot, state) {
-  const settings = snapshot.settings || {};
-  const andList = [];
-  const orList = [];
+// ============================================================================
+// PEMBENTUK MENU & HASIL TAMPILAN TELEGRAM
+// ============================================================================
 
-  for (const stock of snapshot.stocks || []) {
-    try {
-      const evaluated = evaluateStock(stock, state, settings);
-      if (!evaluated) continue;
-      if (evaluated.passesAnd) andList.push(evaluated);
-      if (evaluated.passesOr) orList.push(evaluated);
-    } catch {
-      // Lewati saham yang gagal dihitung agar tidak menggagalkan seluruh scan
-    }
+const HOME_TEXT =
+  "👋 <b>Screener Saham IDX &amp; US</b>\n\n" +
+  "Pilih pasar untuk memilih gaya trading (Teknikal, Pak Purbaya, Fundamental, atau Custom), atau cek berita saham:";
+
+function buildHomeKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "🇮🇩 Saham Indo (IDX)", callback_data: "hub:idx" },
+        { text: "🇺🇸 Saham AS (US)", callback_data: "hub:us" },
+      ],
+      [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
+    ],
+  };
+}
+
+function buildHubView(market) {
+  const title = market === "us" ? "🇺🇸 Saham AS (US)" : "🇮🇩 Saham Indo (IDX)";
+  const text =
+    `🎯 <b>Pilih Gaya Trading — ${title}</b>\n\n` +
+    `<b>1️⃣ Teknikal (1 Klik)</b>\n` +
+    `• <b>Swing Diskon</b>: lagi turun di bawah MA\n` +
+    `• <b>Swing Rebound</b>: di bawah MA &amp; mulai naik\n` +
+    `• <b>Uptrend Pullback</b>: tren besar naik, koreksi singkat\n` +
+    `• <b>Breakout 20h</b>: tembus tertinggi 20 hari + ramai\n\n` +
+    `<b>2️⃣ Template Pak Purbaya (Bisa Custom)</b>\n` +
+    `• Kombinasi bebas 1–4 indikator: MA5/20, Bollinger, DMI/ADX, &amp; RSI/StochRSI\n\n` +
+    `<b>3️⃣ Fundamental &amp; Hybrid (1 Klik)</b>\n` +
+    `• <b>Value</b> (PER &lt; 15, PBV &lt; 1,5, ROE ≥ 10%)\n` +
+    `• <b>Dividen ≥ 5%</b> | <b>Hybrid</b> (Bagus + Diskon)`;
+
+  return {
+    text,
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: "📉 Swing Diskon", callback_data: `pr:${market}:sd:0:0:0` },
+          { text: "🔄 Swing Rebound", callback_data: `pr:${market}:sr:0:0:0` },
+        ],
+        [
+          { text: "📈 Uptrend Pullback", callback_data: `pr:${market}:up:0:0:0` },
+          { text: "🚀 Breakout 20h", callback_data: `pr:${market}:bo:0:0:0` },
+        ],
+        [{ text: "🎯 Template Pak Purbaya (Custom 1–4)", callback_data: `pb:${market}:1110:A:0:0` }],
+        [
+          { text: "💎 Value Murah", callback_data: `pr:${market}:val:0:0:0` },
+          { text: "💰 Dividen ≥ 5%", callback_data: `pr:${market}:div:0:0:0` },
+        ],
+        [{ text: "⭐ Hybrid: Fundamental Bagus + Diskon", callback_data: `pr:${market}:hyb:0:0:0` }],
+        [{ text: "⚙️ Custom Indikator Bebas", callback_data: `m:${market}:100:A:d1:0:0` }],
+        [{ text: "⬅️ Ganti Pasar", callback_data: "home" }],
+      ],
+    },
+  };
+}
+
+function buildPurbayaMenuView(market, state) {
+  const title = market === "us" ? "🇺🇸 Saham AS (US)" : "🇮🇩 Saham Indo (IDX)";
+  const activeNames =
+    state.selected.length > 0
+      ? state.selected.map((k) => PURBAYA_LABELS[k]).join("\n  • ")
+      : "(Belum ada yang dipilih)";
+
+  const text =
+    `🎯 <b>Template Pak Purbaya — ${title}</b>\n\n` +
+    `Pilih bebas 1, 2, 3, atau semua 4 indikator:\n` +
+    `• <b>Indikator aktif:</b>\n  • ${escapeHtml(activeNames)}\n` +
+    `• <b>Mode:</b> ${state.mode} | <b>Cakupan:</b> ${state.liqOnly ? "Likuid saja" : "Semua saham"} | <b>Harga:</b> ${escapeHtml(formatPriceFilterLabel(market, state.maxPrice))}\n\n` +
+    `<i>Catatan Pak Purbaya: RSI &amp; StochRSI lebih efektif dipakai saat pasar datar / tren lemah (ADX &lt; 25).</i>`;
+
+  const modeLabel = state.mode === "OR" ? "OR" : "AND";
+  const nextMode = state.mode === "OR" ? "A" : "O";
+  const nextLiq = state.liqOnly ? "0" : "1";
+
+  const rows = PURBAYA_KEYS.map((key, idx) => {
+    const checked = state.bits[idx] === "1" ? "✅" : "⬜";
+    const toggled = toggleBit(state.bits, idx);
+    return [
+      {
+        text: `${checked} ${PURBAYA_LABELS[key]}`,
+        callback_data: `pb:${market}:${toggled}:${state.modeChar}:${state.maxPrice}:${state.liq}`,
+      },
+    ];
+  });
+
+  rows.push([
+    {
+      text: `🔀 Mode: ${modeLabel}`,
+      callback_data: `pb:${market}:${state.bits}:${nextMode}:${state.maxPrice}:${state.liq}`,
+    },
+    {
+      text: state.liqOnly ? "✅ Likuid saja" : "🌐 Semua saham",
+      callback_data: `pb:${market}:${state.bits}:${state.modeChar}:${state.maxPrice}:${nextLiq}`,
+    },
+  ]);
+
+  const priceBtn = (val) => ({
+    text: `${state.maxPrice === val ? "✅ " : ""}${formatPriceFilterLabel(market, val)}`,
+    callback_data: `pb:${market}:${state.bits}:${state.modeChar}:${val}:${state.liq}`,
+  });
+  rows.push([priceBtn("0"), priceBtn("100")]);
+  rows.push([priceBtn("500"), priceBtn("1000")]);
+
+  rows.push([
+    {
+      text: "🚀 Jalankan Scan Pak Purbaya",
+      callback_data: `pbr:${market}:${state.bits}:${state.modeChar}:${state.maxPrice}:${state.liq}:0`,
+    },
+  ]);
+  rows.push([
+    { text: "⬅️ Gaya Trading", callback_data: `hub:${market}` },
+    { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
+
+  return { text, reply_markup: { inline_keyboard: rows } };
+}
+
+function formatPresetLine(it, rank, market, currency, presetDef) {
+  const link = stockChartUrl(it.s, market);
+  const closeStr = formatPriceId(it.c, currency);
+  const gapTag = it.gap ? " ⚠️bolong" : "";
+  const liqTag = it.liq ? "" : " 🔸";
+
+  if (presetDef.cat === "fund") {
+    const peStr = it.pe !== null && it.pe !== undefined ? formatNumId(it.pe, 1) : "-";
+    const pbvStr = it.pbv !== null && it.pbv !== undefined ? formatNumId(it.pbv, 1) : "-";
+    const roeStr = it.roe !== null && it.roe !== undefined ? `${formatNumId(it.roe, 0)}%` : "-";
+    const dyStr = it.dy !== null && it.dy !== undefined ? `${formatNumId(it.dy, 1)}%` : "-";
+    return (
+      `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${closeStr} | ` +
+      `PER ${peStr} | PBV ${pbvStr} | ROE ${roeStr} | Div ${dyStr}${liqTag}${gapTag}`
+    );
   }
 
+  const tpStr = formatShortPrice(it.tp, currency);
+  const slStr = formatShortPrice(it.sl, currency);
+  const tpSign = it.tpPct >= 0 ? "+" : "";
+  const tpPctStr = formatNumId(it.tpPct, 1);
+  return (
+    `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${closeStr} | ` +
+    `${formatStreakText(it.ds, it.us)} | SMA21 ${tpStr} (${tpSign}${tpPctStr}%) | SL -7% ${slStr}${liqTag}${gapTag}`
+  );
+}
+
+function buildPresetResultView(snapshot, market, presetId, maxPrice, liqStr, page) {
+  const presetDef = PRESET_DEFS[presetId] || PRESET_DEFS.sd;
+  const liqOnly = liqStr === "1";
+  const settings = snapshot.settings || {};
+  const currency = snapshot.currency || (market === "us" ? "$" : "Rp");
+
+  const list = [];
+  for (const s of snapshot.stocks || []) {
+    try {
+      const ev = evaluatePresetStock(s, presetId, maxPrice, liqOnly, settings);
+      if (ev) list.push(ev);
+    } catch {}
+  }
+  list.sort((a, b) => b.score - a.score);
+
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * PAGE_SIZE;
+  const pageItems = list.slice(start, start + PAGE_SIZE);
+  const warnLimit = Number(settings.many_signals_warning_threshold ?? 15);
+  const flag = market === "us" ? "🇺🇸" : "🇮🇩";
+  const linkSource = market === "idx" ? "Stockbit" : "TradingView";
+
+  const lines = [
+    `📊 <b>${escapeHtml(presetDef.name)} — ${flag} ${market.toUpperCase()}</b>`,
+    `Data penutupan <b>${escapeHtml(formatDateId(snapshot.as_of_date))}</b>`,
+    `<i>${escapeHtml(presetDef.desc)}</i>`,
+    `Harga: <b>${escapeHtml(formatPriceFilterLabel(market, maxPrice))}</b> | Cakupan: <b>${liqOnly ? "Likuid saja" : "Semua saham"}</b>`,
+    `Dipindai: ${snapshot.valid_count}/${snapshot.total_universe} | Likuid: ${snapshot.liquid_count}`,
+    "",
+  ];
+
+  if (total > warnLimit) {
+    lines.push(`⚠️ <b>Peringatan:</b> banyak sinyal serentak (${total} saham).`);
+    lines.push("");
+  }
+
+  if (total === 0) {
+    lines.push("ℹ️ Tidak ada saham yang lolos kriteria preset ini.");
+    if (liqOnly) {
+      lines.push("💡 Coba ubah cakupan ke <b>Semua saham</b> di tombol bawah.");
+    }
+  } else {
+    lines.push(`🟢 <b>LOLOS: ${total} saham</b> (hal ${safePage + 1}/${totalPages}, urut skor tertinggi)`);
+    pageItems.forEach((it, idx) => {
+      lines.push(formatPresetLine(it, start + idx + 1, market, currency, presetDef));
+    });
+  }
+
+  if (!liqOnly) {
+    lines.push("");
+    lines.push("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi.</i>");
+  }
+  lines.push(`<i>Klik nama saham untuk buka di ${linkSource}, atau tekan Detail. Bukan saran investasi.</i>`);
+
+  const kb = [];
+  for (let i = 0; i < pageItems.length; i += 5) {
+    kb.push(
+      pageItems.slice(i, i + 5).map((it) => ({
+        text: `🔍 ${it.s}`,
+        callback_data: `d:${market}:${it.s}:pr:${presetId}:${maxPrice}:${liqStr}:${safePage}`,
+      }))
+    );
+  }
+
+  if (totalPages > 1) {
+    const nav = [];
+    if (safePage > 0) {
+      nav.push({
+        text: "⬅️ Sebelumnya",
+        callback_data: `pr:${market}:${presetId}:${maxPrice}:${liqStr}:${safePage - 1}`,
+      });
+    }
+    if (safePage + 1 < totalPages) {
+      nav.push({
+        text: "Lihat selanjutnya ➡️",
+        callback_data: `pr:${market}:${presetId}:${maxPrice}:${liqStr}:${safePage + 1}`,
+      });
+    }
+    if (nav.length > 0) kb.push(nav);
+  }
+
+  const nextLiq = liqOnly ? "0" : "1";
+  const nextP = nextPriceOption(maxPrice);
+  kb.push([
+    {
+      text: liqOnly ? "💧 Likuid saja (ubah)" : "🌐 Semua saham (ubah)",
+      callback_data: `pr:${market}:${presetId}:${maxPrice}:${nextLiq}:0`,
+    },
+    {
+      text: `💰 Harga: ${formatPriceFilterLabel(market, maxPrice)}`,
+      callback_data: `pr:${market}:${presetId}:${nextP}:${liqStr}:0`,
+    },
+  ]);
+
+  kb.push([
+    { text: "⬅️ Gaya Trading", callback_data: `hub:${market}` },
+    { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
+
+  return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
+}
+
+function buildPurbayaResultView(snapshot, market, state, page) {
+  const andList = [];
+  const orList = [];
+  for (const s of snapshot.stocks || []) {
+    try {
+      const ev = evaluatePurbayaStock(s, state);
+      if (!ev) continue;
+      if (ev.passesAnd) andList.push(ev);
+      if (ev.passesOr) orList.push(ev);
+    } catch {}
+  }
   andList.sort((a, b) => b.score - a.score);
   orList.sort((a, b) => b.score - a.score);
 
   const activeList = state.mode === "OR" ? orList : andList;
-  return {
-    activeList,
-    andCount: andList.length,
-    orCount: orList.length,
-  };
-}
-
-function formatStreakText(ds, us) {
-  if (ds > 0) return `turun ${ds} hari`;
-  if (us > 0) return `naik ${us} hari`;
-  return "tetap";
-}
-
-function buildScanResultView(snapshot, market, state, page) {
-  const { activeList, andCount, orCount } = scanSnapshot(snapshot, state);
   const currency = snapshot.currency || (market === "us" ? "$" : "Rp");
   const total = activeList.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
   const start = safePage * PAGE_SIZE;
   const pageItems = activeList.slice(start, start + PAGE_SIZE);
+  const flag = market === "us" ? "🇺🇸" : "🇮🇩";
+  const linkSource = market === "idx" ? "Stockbit" : "TradingView";
+
+  const shortNames = {
+    ma5_20: "MA5&20",
+    bb_safe: "BB20",
+    dmi_adx: "DMI/ADX",
+    rsi_stoch: "RSI/StochRSI",
+  };
+  const activeLabels = state.selected.map((k) => shortNames[k] || k).join(", ");
+
+  const lines = [
+    `🎯 <b>PAK PURBAYA — ${flag} ${market.toUpperCase()}</b>`,
+    `Data penutupan <b>${escapeHtml(formatDateId(snapshot.as_of_date))}</b>`,
+    `Aktif (<b>${state.mode}</b>): ${escapeHtml(activeLabels)}`,
+    `Harga: <b>${escapeHtml(formatPriceFilterLabel(market, state.maxPrice))}</b> | Cakupan: <b>${state.liqOnly ? "Likuid saja" : "Semua saham"}</b>`,
+    "",
+  ];
+
+  if (total === 0) {
+    lines.push("ℹ️ Tidak ada saham yang lolos kombinasi indikator Pak Purbaya saat ini.");
+    if (state.mode === "AND" && orList.length > 0) {
+      lines.push(`💡 Coba tekan tombol pindah ke mode <b>OR (${orList.length} saham)</b> di bawah.`);
+    }
+  } else {
+    lines.push(`🟢 <b>LOLOS: ${total} saham</b> (hal ${safePage + 1}/${totalPages}, urut skor tertinggi)`);
+    pageItems.forEach((it, idx) => {
+      const rank = start + idx + 1;
+      const link = stockChartUrl(it.s, market);
+      const closeStr = formatPriceId(it.c, currency);
+      const adxStr = it.adx !== null && it.adx !== undefined ? `${formatNumId(it.adx, 0)}${it.adx_u ? "↑" : "↓"}` : "-";
+      const dmiDir = it.dip !== null && it.dim !== null ? (it.dip > it.dim ? "DI+&gt;DI-" : "DI-&gt;DI+") : "-";
+      const bbStatus = it.bbu && it.c >= it.bbu ? "⚠️BB Atas" : "BB Aman";
+      const rsiStr = it.rsi !== null && it.rsi !== undefined ? formatNumId(it.rsi, 0) : "-";
+      const srsiStr = it.srsi !== null && it.srsi !== undefined ? formatNumId(it.srsi, 0) : "-";
+      const liqTag = it.liq ? "" : " 🔸";
+      const gapTag = it.gap ? " ⚠️bolong" : "";
+
+      lines.push(
+        `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${closeStr} | ` +
+          `ADX ${adxStr} (${dmiDir}) | ${bbStatus} | RSI ${rsiStr}/SRSI ${srsiStr}${liqTag}${gapTag}`
+      );
+    });
+  }
+
+  if (!state.liqOnly) {
+    lines.push("");
+    lines.push("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi.</i>");
+  }
+  lines.push(`<i>Klik nama saham untuk buka di ${linkSource}, atau tekan Detail. Bukan saran investasi.</i>`);
+
+  const kb = [];
+  for (let i = 0; i < pageItems.length; i += 5) {
+    kb.push(
+      pageItems.slice(i, i + 5).map((it) => ({
+        text: `🔍 ${it.s}`,
+        callback_data: `d:${market}:${it.s}:pb:${state.bits}${state.modeChar}:${state.maxPrice}:${state.liq}:${safePage}`,
+      }))
+    );
+  }
+
+  if (totalPages > 1) {
+    const nav = [];
+    if (safePage > 0) {
+      nav.push({
+        text: "⬅️ Sebelumnya",
+        callback_data: `pbr:${market}:${state.bits}:${state.modeChar}:${state.maxPrice}:${state.liq}:${safePage - 1}`,
+      });
+    }
+    if (safePage + 1 < totalPages) {
+      nav.push({
+        text: "Lihat selanjutnya ➡️",
+        callback_data: `pbr:${market}:${state.bits}:${state.modeChar}:${state.maxPrice}:${state.liq}:${safePage + 1}`,
+      });
+    }
+    if (nav.length > 0) kb.push(nav);
+  }
+
+  const otherMode = state.mode === "OR" ? "A" : "O";
+  const andTag = state.mode === "AND" ? "✅ AND" : "AND";
+  const orTag = state.mode === "OR" ? "✅ OR" : "OR";
+  kb.push([
+    {
+      text: `🔀 ${andTag}: ${andList.length} saham | ${orTag}: ${orList.length} saham`,
+      callback_data: `pbr:${market}:${state.bits}:${otherMode}:${state.maxPrice}:${state.liq}:0`,
+    },
+  ]);
+
+  kb.push([
+    {
+      text: "⚙️ Ubah Template Pak Purbaya",
+      callback_data: `pb:${market}:${state.bits}:${state.modeChar}:${state.maxPrice}:${state.liq}`,
+    },
+    { text: "🎯 Gaya Trading", callback_data: `hub:${market}` },
+  ]);
+
+  return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
+}
+
+function buildScanResultView(snapshot, market, state, page) {
   const settings = snapshot.settings || {};
+  const andList = [];
+  const orList = [];
+
+  for (const stock of snapshot.stocks || []) {
+    try {
+      const ev = evaluateCustomStock(stock, state, settings);
+      if (!ev) continue;
+      if (ev.passesAnd) andList.push(ev);
+      if (ev.passesOr) orList.push(ev);
+    } catch {}
+  }
+  andList.sort((a, b) => b.score - a.score);
+  orList.sort((a, b) => b.score - a.score);
+
+  const activeList = state.mode === "OR" ? orList : andList;
+  const currency = snapshot.currency || (market === "us" ? "$" : "Rp");
+  const total = activeList.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * PAGE_SIZE;
+  const pageItems = activeList.slice(start, start + PAGE_SIZE);
   const warnLimit = Number(settings.many_signals_warning_threshold ?? 15);
 
   const indLabels = state.selected.map((k) => INDICATOR_LABELS[k] || k).join(", ");
   const dateHeader = formatDateId(snapshot.as_of_date);
   const flag = market === "us" ? "🇺🇸" : "🇮🇩";
   const liqLabel = state.liqOnly ? "Likuid saja" : "Semua saham";
+  const linkSource = market === "idx" ? "Stockbit" : "TradingView";
 
   const lines = [
-    `📊 <b>SCREENER ${flag} ${market.toUpperCase()}</b>`,
+    `📊 <b>CUSTOM SCREENER ${flag} ${market.toUpperCase()}</b>`,
     `Data penutupan <b>${escapeHtml(dateHeader)}</b>`,
     `Indikator (<b>${state.mode}</b>): ${escapeHtml(indLabels)}`,
     `Arah H-n: <b>${escapeHtml(formatStreakLabel(state.streakCode))}</b> | Harga: <b>${escapeHtml(formatPriceFilterLabel(market, state.maxPrice))}</b> | Cakupan: <b>${liqLabel}</b>`,
@@ -388,8 +886,8 @@ function buildScanResultView(snapshot, market, state, page) {
 
   if (total === 0) {
     lines.push("ℹ️ Tidak ada saham yang lolos kriteria saat ini.");
-    if (state.mode === "AND" && orCount > 0) {
-      lines.push(`💡 Coba tekan tombol pindah ke mode <b>OR (${orCount} saham)</b> di bawah.`);
+    if (state.mode === "AND" && orList.length > 0) {
+      lines.push(`💡 Coba tekan tombol pindah ke mode <b>OR (${orList.length} saham)</b> di bawah.`);
     }
   } else {
     lines.push(
@@ -397,7 +895,7 @@ function buildScanResultView(snapshot, market, state, page) {
     );
     pageItems.forEach((it, idx) => {
       const rank = start + idx + 1;
-      const tv = tradingViewUrl(it.s, market);
+      const tv = stockChartUrl(it.s, market);
       const closeStr = formatPriceId(it.c, currency);
       const tpStr = formatShortPrice(it.tp, currency);
       const slStr = formatShortPrice(it.sl, currency);
@@ -414,24 +912,21 @@ function buildScanResultView(snapshot, market, state, page) {
 
   if (!state.liqOnly) {
     lines.push("");
-    lines.push("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi (tetap ditampilkan karena cakupan Semua saham).</i>");
+    lines.push("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi.</i>");
   }
   if (snapshot.gap_count > 0) {
     lines.push(`<i>Catatan: ${snapshot.gap_count} saham di cache punya data bolong (ditandai ⚠️bolong jika lolos).</i>`);
   }
   lines.push(
-    market === "idx"
-      ? "<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik kode saham untuk buka di Stockbit. Bukan saran investasi.</i>"
-      : "<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik kode saham untuk grafik TradingView. Bukan saran investasi.</i>"
+    `<i>Aturan jual: kembali ke SMA21, maks 10 hari, atau SL -7%. Klik kode saham untuk buka di ${linkSource}. Bukan saran investasi.</i>`
   );
 
   const kb = [];
-
   for (let i = 0; i < pageItems.length; i += 5) {
     kb.push(
       pageItems.slice(i, i + 5).map((it) => ({
         text: `🔍 ${it.s}`,
-        callback_data: `d:${market}:${it.s}:${state.bits}:${state.modeChar}:${state.streakCode}:${state.maxPrice}:${state.liq}:${safePage}`,
+        callback_data: `d:${market}:${it.s}:c:${state.bits}${state.modeChar}${state.streakCode}:${state.maxPrice}:${state.liq}:${safePage}`,
       }))
     );
   }
@@ -458,7 +953,7 @@ function buildScanResultView(snapshot, market, state, page) {
   const orTag = state.mode === "OR" ? "✅ OR" : "OR";
   kb.push([
     {
-      text: `🔀 ${andTag}: ${andCount} saham | ${orTag}: ${orCount} saham`,
+      text: `🔀 ${andTag}: ${andList.length} saham | ${orTag}: ${orList.length} saham`,
       callback_data: `p:${market}:${state.bits}:${otherModeChar}:${state.streakCode}:${state.maxPrice}:${state.liq}:0`,
     },
   ]);
@@ -478,17 +973,15 @@ function buildScanResultView(snapshot, market, state, page) {
       text: "⚙️ Ubah Filter",
       callback_data: `m:${market}:${state.bits}:${state.modeChar}:${state.streakCode}:${state.maxPrice}:${state.liq}`,
     },
-    { text: "🏠 Menu Utama", callback_data: "home" },
+    { text: "🎯 Gaya Trading", callback_data: `hub:${market}` },
   ]);
 
-  return {
-    text: lines.join("\n"),
-    reply_markup: { inline_keyboard: kb },
-  };
+  return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
 }
 
-function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
+function buildStockDetailView(snapshot, profiles, market, shortCode, backCallback) {
   const stock = (snapshot.stocks || []).find((s) => s.s === shortCode);
+  const prof = profiles ? profiles[shortCode] : null;
   const currency = snapshot.currency || (market === "us" ? "$" : "Rp");
   const settings = snapshot.settings || {};
 
@@ -496,14 +989,7 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
     return {
       text: `❌ Data detail untuk <b>${escapeHtml(shortCode)}</b> tidak ditemukan di cache.`,
       reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: "⬅️ Kembali ke daftar",
-              callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streakCode}:${state.maxPrice}:${state.liq}:${backPage}`,
-            },
-          ],
-        ],
+        inline_keyboard: [[{ text: "⬅️ Kembali ke daftar", callback_data: backCallback }]],
       },
     };
   }
@@ -514,33 +1000,85 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
   const sl = Math.max(0.01, close * (1.0 - slPct));
   const tpPct = ((tp - close) / close) * 100.0;
   const tpSign = tpPct >= 0 ? "+" : "";
-  const tv = tradingViewUrl(stock.s, market);
+  const chartUrl = stockChartUrl(stock.s, market);
   const ds = Number(stock.ds || 0);
   const us = Number(stock.us || 0);
 
+  // Profil perusahaan
+  const companyName = prof?.n || stock.s;
+  const secLine = prof ? `${prof.sec || "-"} • ${prof.ind || "-"}` : "-";
+  const metaParts = [];
+  if (prof?.f) metaParts.push(`Berdiri: ${prof.f}`);
+  if (prof?.city) metaParts.push(`Pusat: ${prof.city}`);
+
   const lines = [
     `🔍 <b>DETAIL ${escapeHtml(stock.s)}</b> (${market.toUpperCase()})`,
-    `Data terakhir: <b>${escapeHtml(formatDateId(stock.d))}</b>${stock.gap ? " ⚠️ <i>(ada data bolong)</i>" : ""}`,
-    `Likuiditas tinggi: <b>${stock.liq ? "Ya" : "Tidak (saham sepi/menengah)"}</b>`,
-    "",
-    `• Close terakhir: <b>${formatPriceId(close, currency)}</b>`,
-    `• Target kembali ke SMA 21: <b>${formatPriceId(tp, currency)}</b> (${tpSign}${formatNumId(tpPct, 1)}%)`,
-    `• Stop Loss (-7%): <b>${formatPriceId(sl, currency)}</b>`,
-    `• Batas tahan maksimal: <b>10 hari bursa</b>`,
-    "",
-    `📈 <b>Rata-rata Harga (MA):</b>`,
-    `• 1 minggu (SMA 5): ${formatPriceId(stock.m5, currency)}`,
-    `• 1 bulan (SMA 21): ${formatPriceId(stock.m21, currency)}`,
-    `• 3 bulan (SMA 63): ${formatPriceId(stock.m63, currency)}`,
-    `• 1 tahun (SMA 252): ${formatPriceId(stock.m252, currency)}`,
-    `• Posisi: di bawah <b>${stock.mb}/4 MA</b> | Status: <b>${formatStreakText(ds, us)}</b>`,
-    "",
-    `📊 <b>Indikator Lain:</b>`,
-    `• RSI(14): <b>${stock.rsi !== null ? formatNumId(stock.rsi, 1) : "-"}</b>`,
-    `• Volume vs rata² 20h: <b>${stock.vr !== null ? formatNumId(stock.vr, 2) + "x" : "-"}</b>`,
-    "",
-    "<i>Bukan saran investasi.</i>",
+    `🏢 <b>${escapeHtml(companyName)}</b>`,
+    `<i>${escapeHtml(secLine)}${metaParts.length ? ` | ${escapeHtml(metaParts.join(" | "))}` : ""}</i>`,
   ];
+
+  if (prof?.sum) {
+    lines.push(`📝 ${escapeHtml(prof.sum)}`);
+  }
+
+  lines.push("");
+  lines.push(
+    `📅 Data: <b>${escapeHtml(formatDateId(stock.d))}</b> | Likuiditas: <b>${stock.liq ? "Tinggi" : "Menengah/Sepi"}</b>${stock.gap ? " ⚠️<i>bolong</i>" : ""}`
+  );
+
+  // Fundamental
+  const peStr = stock.pe !== null && stock.pe !== undefined ? `${formatNumId(stock.pe, 1)}x` : "-";
+  const pbvStr = stock.pbv !== null && stock.pbv !== undefined ? `${formatNumId(stock.pbv, 2)}x` : "-";
+  const roeStr = stock.roe !== null && stock.roe !== undefined ? `${formatNumId(stock.roe, 1)}%` : "-";
+  const dyStr = stock.dy !== null && stock.dy !== undefined ? `${formatNumId(stock.dy, 2)}%` : "-";
+  const mcStr = formatMarketCap(stock.mc, currency);
+
+  lines.push("");
+  lines.push(`💼 <b>Fundamental:</b>`);
+  lines.push(`• Kap. Pasar: <b>${mcStr}</b> | PER: <b>${peStr}</b> | PBV: <b>${pbvStr}</b>`);
+  lines.push(`• ROE: <b>${roeStr}</b> | Dividen: <b>${dyStr}</b>`);
+
+  // Harga & Aturan Jual
+  lines.push("");
+  lines.push(`💰 <b>Harga &amp; Target:</b>`);
+  lines.push(`• Close terakhir: <b>${formatPriceId(close, currency)}</b> (${formatStreakText(ds, us)})`);
+  lines.push(`• Target SMA 21: <b>${formatPriceId(tp, currency)}</b> (${tpSign}${formatNumId(tpPct, 1)}%) | SL -7%: <b>${formatPriceId(sl, currency)}</b>`);
+
+  // Rata-rata MA
+  lines.push("");
+  lines.push(`📈 <b>Rata-rata Harga (MA):</b>`);
+  lines.push(`• MA5 (biru/1mgg): ${formatPriceId(stock.m5, currency)} | MA20 (merah): ${formatPriceId(stock.m20, currency)}`);
+  lines.push(`• MA21 (1bln): ${formatPriceId(stock.m21, currency)} | MA63 (3bln): ${formatPriceId(stock.m63, currency)}`);
+  lines.push(`• MA200: ${formatPriceId(stock.m200, currency)} | MA252 (1thn): ${formatPriceId(stock.m252, currency)}`);
+
+  // Pak Purbaya indicators
+  const bbStatus =
+    stock.bbu && close >= Number(stock.bbu)
+      ? "⚠️ Kemahalan (≥ Pita Atas)"
+      : stock.bbl && close <= Number(stock.bbl)
+      ? "Di Pita Bawah (murah)"
+      : "Normal di dalam pita";
+  const adxVal = stock.adx !== null && stock.adx !== undefined ? Number(stock.adx) : null;
+  const adxAdvice =
+    adxVal === null
+      ? "-"
+      : adxVal >= 25
+      ? "Tren Kuat (ADX ≥ 25)"
+      : "Sideways (ADX < 25 → RSI/StochRSI efektif)";
+
+  lines.push("");
+  lines.push(`🎯 <b>Indikator Pak Purbaya &amp; Momentum:</b>`);
+  lines.push(
+    `• Bollinger (20,2): Atas ${formatShortPrice(stock.bbu, currency)} | Bawah ${formatShortPrice(stock.bbl, currency)} → <b>${bbStatus}</b>`
+  );
+  lines.push(
+    `• DMI/ADX(14): ADX <b>${adxVal !== null ? formatNumId(adxVal, 1) + (stock.adx_u ? "↑" : "↓") : "-"}</b> | DI+ ${stock.dip !== null ? formatNumId(stock.dip, 1) : "-"} vs DI- ${stock.dim !== null ? formatNumId(stock.dim, 1) : "-"} → <i>${adxAdvice}</i>`
+  );
+  lines.push(
+    `• RSI(14): <b>${stock.rsi !== null ? formatNumId(stock.rsi, 1) : "-"}</b> | StochRSI: <b>${stock.srsi !== null && stock.srsi !== undefined ? formatNumId(stock.srsi, 1) : "-"}</b> | Vol: <b>${stock.vr !== null ? formatNumId(stock.vr, 2) + "x" : "-"}</b>`
+  );
+  lines.push("");
+  lines.push("<i>Bukan saran investasi.</i>");
 
   return {
     text: lines.join("\n"),
@@ -549,16 +1087,11 @@ function buildStockDetailView(snapshot, market, shortCode, state, backPage) {
         [
           {
             text: market === "idx" ? "📈 Buka di Stockbit" : "📈 Buka Grafik TradingView",
-            url: tv,
+            url: chartUrl,
           },
           { text: `📰 Berita ${stock.s}`, callback_data: `n:${market}:${stock.s}` },
         ],
-        [
-          {
-            text: "⬅️ Kembali ke daftar",
-            callback_data: `p:${market}:${state.bits}:${state.modeChar}:${state.streakCode}:${state.maxPrice}:${state.liq}:${backPage}`,
-          },
-        ],
+        [{ text: "⬅️ Kembali ke daftar", callback_data: backCallback }],
       ],
     },
   };
@@ -608,6 +1141,59 @@ function hostnameOf(link) {
   } catch {
     return "";
   }
+}
+
+function decodeXmlEntities(str) {
+  return String(str || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, "&");
+}
+
+function formatWib(dateStr) {
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "";
+  try {
+    return (
+      d.toLocaleString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) + " WIB"
+    );
+  } catch {
+    return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  }
+}
+
+function normalizeTicker(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^\$/, "")
+    .replace(/\.JK$/, "");
+}
+
+function isTickerLike(text) {
+  return /^\$?[A-Za-z]{1,5}([.-][A-Za-z]{1,2})?$/.test(String(text || "").trim());
+}
+
+function buildNewsMarketKeyboard() {
+  return {
+    inline_keyboard: [
+      [
+        { text: "🇮🇩 Saham Indo", callback_data: "nm:idx" },
+        { text: "🇺🇸 Saham AS", callback_data: "nm:us" },
+      ],
+      [{ text: "⬅️ Kembali", callback_data: "home" }],
+    ],
+  };
 }
 
 function parseRssItems(xml) {
@@ -747,7 +1333,7 @@ async function sendNews(env, chatId, ticker, market) {
 }
 
 // ============================================================================
-// MENU FILTER & TELEGRAM API
+// MENU CUSTOM BEBAS & TELEGRAM API
 // ============================================================================
 
 function buildIndicatorKeyboard(market, bits, modeChar, streakCode, maxPrice = "0", liq = "0") {
@@ -765,7 +1351,6 @@ function buildIndicatorKeyboard(market, bits, modeChar, streakCode, maxPrice = "
     ];
   });
 
-  // Baris filter Naik / Turun H-n atau Nonaktif
   const isDown = streakCode.startsWith("d");
   const isUp = streakCode.startsWith("u");
   const isOff = streakCode === "0";
@@ -815,7 +1400,10 @@ function buildIndicatorKeyboard(market, bits, modeChar, streakCode, maxPrice = "
     },
   ]);
 
-  rows.push([{ text: "⬅️ Ganti Pasar", callback_data: "home" }]);
+  rows.push([
+    { text: "⬅️ Gaya Trading", callback_data: `hub:${market}` },
+    { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
 
   return { inline_keyboard: rows };
 }
@@ -828,7 +1416,7 @@ function buildIndicatorPrompt(market, state) {
       : "(Belum ada yang dipilih)";
 
   return (
-    `📊 <b>Screener ${marketTitle}</b>\n\n` +
+    `⚙️ <b>Custom Screener — ${marketTitle}</b>\n\n` +
     `Pilih indikator, arah H-n, cakupan, &amp; batas harga lalu tekan <b>Jalankan Scan Sekarang</b>:\n` +
     `• Indikator aktif: ${escapeHtml(activeText)}\n` +
     `• Arah H-n: <b>${escapeHtml(formatStreakLabel(state.streakCode))}</b> <i>(klik lagi tombol Turun/Naik untuk H-1/H-2/H-3)</i>\n` +
@@ -925,7 +1513,7 @@ export default {
         await tgApi(env, "sendMessage", {
           chat_id: chatId,
           text:
-            "Ketik /start untuk menu scan & berita.\n" +
+            "Ketik /start untuk menu gaya trading, scan saham, & cek berita.\n" +
             "Atau langsung: /berita BBCA (Indo) atau /news AAPL (AS).",
         });
       }
@@ -995,10 +1583,118 @@ export default {
       const parts = data.split(":");
       const action = parts[0];
 
-      // m:<market>:<bits>:<mode>:<streakCode>:<maxPrice>:<liq>
+      // Hub Gaya Trading: hub:<market>
+      if (action === "hub") {
+        const market = parts[1] === "us" ? "us" : "idx";
+        const view = buildHubView(market);
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text: view.text,
+          parse_mode: "HTML",
+          reply_markup: view.reply_markup,
+        });
+        return new Response("OK");
+      }
+
+      // Preset Gaya Trading (1 klik): pr:<market>:<presetId>:<maxPrice>:<liq>:<page>
+      if (action === "pr") {
+        const market = parts[1] === "us" ? "us" : "idx";
+        const presetId = parts[2] || "sd";
+        const maxPrice = PRICE_OPTIONS.includes(String(parts[3] || "0")) ? String(parts[3] || "0") : "0";
+        const liqStr = parts[4] === "1" ? "1" : "0";
+        const page = Number(parts[5] || 0);
+
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "⚡ Membaca cache...",
+        });
+        try {
+          const snapshot = await fetchSnapshot(env, market);
+          const view = buildPresetResultView(snapshot, market, presetId, maxPrice, liqStr, page);
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: view.text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: view.reply_markup,
+          });
+        } catch (err) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [[{ text: "🏠 Menu Utama", callback_data: "home" }]] },
+          });
+        }
+        return new Response("OK");
+      }
+
+      // Menu Template Pak Purbaya: pb:<market>:<4bits>:<modeChar>:<maxPrice>:<liq>
+      if (action === "pb") {
+        const market = parts[1] === "us" ? "us" : "idx";
+        const state = decodePurbayaState(parts[2], parts[3], parts[4], parts[5]);
+        const view = buildPurbayaMenuView(market, state);
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text: view.text,
+          parse_mode: "HTML",
+          reply_markup: view.reply_markup,
+        });
+        return new Response("OK");
+      }
+
+      // Hasil Scan Pak Purbaya: pbr:<market>:<4bits>:<modeChar>:<maxPrice>:<liq>:<page>
+      if (action === "pbr") {
+        const market = parts[1] === "us" ? "us" : "idx";
+        const state = decodePurbayaState(parts[2], parts[3], parts[4], parts[5]);
+        const page = Number(parts[6] || 0);
+
+        if (state.selected.length === 0) {
+          await tgApi(env, "answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "⚠️ Pilih minimal 1 indikator Pak Purbaya terlebih dahulu!",
+            show_alert: true,
+          });
+          return new Response("OK");
+        }
+
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "⚡ Membaca cache...",
+        });
+        try {
+          const snapshot = await fetchSnapshot(env, market);
+          const view = buildPurbayaResultView(snapshot, market, state, page);
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: view.text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: view.reply_markup,
+          });
+        } catch (err) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [[{ text: "🏠 Menu Utama", callback_data: "home" }]] },
+          });
+        }
+        return new Response("OK");
+      }
+
+      // Menu Custom Bebas: m:<market>:<bits>:<mode>:<streakCode>:<maxPrice>:<liq>
       if (action === "m") {
         const market = parts[1] === "us" ? "us" : "idx";
-        const state = decodeState(parts[2], parts[3], parts[4], parts[5], parts[6]);
+        const state = decodeCustomState(parts[2], parts[3], parts[4], parts[5], parts[6]);
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
         await tgApi(env, "editMessageText", {
           chat_id: chatId,
@@ -1017,10 +1713,10 @@ export default {
         return new Response("OK");
       }
 
-      // p:<market>:<bits>:<mode>:<streakCode>:<maxPrice>:<liq>:<page>
+      // Hasil Scan Custom Bebas: p:<market>:<bits>:<mode>:<streakCode>:<maxPrice>:<liq>:<page>
       if (action === "p") {
         const market = parts[1] === "us" ? "us" : "idx";
-        const state = decodeState(parts[2], parts[3], parts[4], parts[5], parts[6]);
+        const state = decodeCustomState(parts[2], parts[3], parts[4], parts[5], parts[6]);
         const page = Number(parts[7] || 0);
 
         if (state.selected.length === 0) {
@@ -1036,7 +1732,6 @@ export default {
           callback_query_id: cq.id,
           text: "⚡ Membaca cache...",
         });
-
         try {
           const snapshot = await fetchSnapshot(env, market);
           const view = buildScanResultView(snapshot, market, state, page);
@@ -1060,17 +1755,38 @@ export default {
         return new Response("OK");
       }
 
-      // d:<market>:<shortCode>:<bits>:<mode>:<streakCode>:<maxPrice>:<liq>:<backPage>
+      // Detail Saham:
+      // - d:<market>:<short>:pr:<presetId>:<maxPrice>:<liq>:<page>
+      // - d:<market>:<short>:pb:<4bits><modeChar>:<maxPrice>:<liq>:<page>
+      // - d:<market>:<short>:c:<bits><modeChar><streakCode>:<maxPrice>:<liq>:<page>
       if (action === "d") {
         const market = parts[1] === "us" ? "us" : "idx";
         const shortCode = parts[2];
-        const state = decodeState(parts[3], parts[4], parts[5], parts[6], parts[7]);
-        const backPage = Number(parts[8] || 0);
+        const kind = parts[3];
+        let backCallback = `hub:${market}`;
+
+        if (kind === "pr") {
+          backCallback = `pr:${market}:${parts[4]}:${parts[5]}:${parts[6]}:${parts[7]}`;
+        } else if (kind === "pb") {
+          const pbPack = String(parts[4] || "1110A");
+          const bits = pbPack.slice(0, 4);
+          const modeChar = pbPack.slice(4, 5) || "A";
+          backCallback = `pbr:${market}:${bits}:${modeChar}:${parts[5]}:${parts[6]}:${parts[7]}`;
+        } else if (kind === "c") {
+          const cPack = String(parts[4] || "100Ad1");
+          const bits = cPack.slice(0, 3);
+          const modeChar = cPack.slice(3, 4) || "A";
+          const streakCode = cPack.slice(4) || "d1";
+          backCallback = `p:${market}:${bits}:${modeChar}:${streakCode}:${parts[5]}:${parts[6]}:${parts[7]}`;
+        }
 
         await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
         try {
-          const snapshot = await fetchSnapshot(env, market);
-          const view = buildStockDetailView(snapshot, market, shortCode, state, backPage);
+          const [snapshot, profiles] = await Promise.all([
+            fetchSnapshot(env, market),
+            fetchProfiles(env, market),
+          ]);
+          const view = buildStockDetailView(snapshot, profiles, market, shortCode, backCallback);
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
