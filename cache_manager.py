@@ -479,7 +479,41 @@ def build_market_snapshot(
             if last_close <= 0:
                 continue
 
-            last_date = pd.Timestamp(closes.index[-1]).strftime("%Y-%m-%d")
+            last_ts = closes.index[-1]
+            last_date = pd.Timestamp(last_ts).strftime("%Y-%m-%d")
+
+            last_row = df.loc[last_ts]
+            if isinstance(last_row, pd.DataFrame):
+                last_row = last_row.iloc[-1]
+
+            def _safe_float(val: Any) -> float | None:
+                if val is None or pd.isna(val):
+                    return None
+                try:
+                    return float(val)
+                except Exception:
+                    return None
+
+            last_open = _safe_float(last_row.get("Open"))
+            last_high = _safe_float(last_row.get("High"))
+            last_low = _safe_float(last_row.get("Low"))
+            raw_vol = _safe_float(last_row.get("Volume"))
+            last_vol = int(round(raw_vol)) if raw_vol is not None and raw_vol >= 0 else 0
+
+            prev_close = float(closes.iloc[-2]) if len(closes) >= 2 else last_close
+            day_chg_pct = (
+                round(((last_close - prev_close) / prev_close) * 100.0, 2)
+                if prev_close > 0
+                else 0.0
+            )
+            is_open_low = bool(
+                last_open is not None
+                and last_low is not None
+                and last_open > 0
+                and last_low > 0
+                and abs(last_open - last_low) <= max(1e-6, last_open * 0.0005)
+                and last_close >= last_open
+            )
             recent_dates = {
                 pd.Timestamp(d).strftime("%Y-%m-%d") for d in closes.index[-25:]
             }
@@ -532,6 +566,11 @@ def build_market_snapshot(
             rsi14 = rsi_info.get("rsi")
             _, vol_info = vol_ind.check_entry(df)
             vol_ratio = vol_info.get("ratio")
+            avg_vol20 = (
+                int(round(float(vol_info["avg_volume"])))
+                if vol_info.get("avg_volume")
+                else 0
+            )
             dip, dim, adx_val, adx_up = _compute_dmi_adx(df, period=14)
             srsi = _compute_stoch_rsi(closes)
             hist_stats = _compute_historical_stats(
@@ -556,7 +595,14 @@ def build_market_snapshot(
                     "t": ticker,
                     "s": short_code,
                     "d": last_date,
+                    "o": round(last_open, 4) if last_open is not None else None,
+                    "h": round(last_high, 4) if last_high is not None else None,
+                    "l": round(last_low, 4) if last_low is not None else None,
                     "c": round(last_close, 4),
+                    "v": last_vol,
+                    "v20": avg_vol20,
+                    "ch": day_chg_pct,
+                    "ol": is_open_low,
                     "m5": round(sma5, 4),
                     "m20": round(sma20, 4),
                     "m21": round(sma21, 4),

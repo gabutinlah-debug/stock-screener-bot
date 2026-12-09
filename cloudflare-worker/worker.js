@@ -11,11 +11,12 @@
 // - GITHUB_TOKEN     : Fine-grained PAT (Contents: Read-only, Actions: Read and write)
 // - GITHUB_REPO      : contoh "adamaja29/stock-screener-bot"
 
-const INDICATOR_KEYS = ["ma_pullback", "rsi_oversold", "volume_spike"];
+const INDICATOR_KEYS = ["ma_pullback", "rsi_oversold", "volume_spike", "open_low"];
 const INDICATOR_LABELS = {
   ma_pullback: "MA Pullback",
   rsi_oversold: "RSI Oversold (<35)",
   volume_spike: "Volume Spike (>1.5x)",
+  open_low: "Open = Low (Langsung Naik)",
 };
 
 const PURBAYA_KEYS = ["ma5_20", "bb_safe", "dmi_adx", "rsi_stoch"];
@@ -118,7 +119,7 @@ function normalizePriceCode(raw) {
 }
 
 function decodeCustomState(mask, modeChar, streakRaw, priceRaw, lbRaw) {
-  const bits = (mask || "100").padEnd(3, "0").slice(0, 3);
+  const bits = (mask || "1000").padEnd(4, "0").slice(0, 4);
   const selected = INDICATOR_KEYS.filter((_, idx) => bits[idx] === "1");
   const mode = modeChar === "O" ? "OR" : "AND";
   const streakCode = normalizeStreakCode(streakRaw);
@@ -528,6 +529,15 @@ function evaluatePurbayaStock(stock, state) {
   };
 }
 
+function isStockOpenLow(stock) {
+  if (!stock) return false;
+  if (stock.ol === true) return true;
+  const o = Number(stock.o || 0);
+  const l = Number(stock.l || 0);
+  const c = Number(stock.c || 0);
+  return o > 0 && l > 0 && Math.abs(o - l) <= Math.max(1e-6, o * 0.0005) && c >= o;
+}
+
 function evaluateCustomStock(stock, state, settings) {
   if (!stock) return null;
   if (state.liqOnly && !stock.liq) return null;
@@ -556,6 +566,7 @@ function evaluateCustomStock(stock, state, settings) {
       stock.rsi !== null && stock.rsi !== undefined && Number(stock.rsi) < rsiThreshold,
     volume_spike:
       stock.vr !== null && stock.vr !== undefined && Number(stock.vr) > volMult,
+    open_low: isStockOpenLow(stock),
   };
 
   const triggered = state.selected.filter((k) => checks[k]);
@@ -570,6 +581,8 @@ function evaluateCustomStock(stock, state, settings) {
 
   const activeStreak =
     state.streakDir === "up" ? us : state.streakDir === "down" ? ds : Math.max(ds, us);
+  let score = computeBaseScore(stock, activeStreak);
+  if (checks.open_low && triggered.includes("open_low")) score += 15;
 
   return {
     ...stock,
@@ -578,7 +591,7 @@ function evaluateCustomStock(stock, state, settings) {
     tp,
     tpPct,
     sl,
-    score: computeBaseScore(stock, activeStreak),
+    score: Math.round(score * 100) / 100,
     triggered,
     passesAnd,
     passesOr,
@@ -609,7 +622,11 @@ function buildHomeKeyboard() {
 }
 
 function buildHubView(market) {
-  const title = market === "us" ? "🇺🇸 Saham AS (US)" : "🇮🇩 Saham Indo (IDX)";
+  const isIdx = market !== "us";
+  const title = isIdx ? "🇮🇩 Saham Indo (IDX)" : "🇺🇸 Saham AS (US)";
+  const liveSection = isIdx
+    ? `\n\n<b>⚡ Live Intraday, BSJP &amp; Watchlist Pagi (IDX)</b>\n• Scan live Open = Low, Awal Sesi, BSJP Sore (jeda ±10–15 mnt), &amp; Watchlist Pagi`
+    : "";
   const text =
     `🎯 <b>Pilih Gaya Trading — ${title}</b>\n\n` +
     `<b>1️⃣ Teknikal (1 Klik)</b>\n` +
@@ -621,31 +638,234 @@ function buildHubView(market) {
     `• Kombinasi bebas 1–4 indikator: MA5/20, Bollinger, DMI/ADX, &amp; RSI/StochRSI\n\n` +
     `<b>3️⃣ Fundamental &amp; Hybrid (1 Klik)</b>\n` +
     `• <b>Value</b> (PER &lt; 15, PBV &lt; 1,5, ROE ≥ 10%)\n` +
-    `• <b>Dividen ≥ 5%</b> | <b>Hybrid</b> (Bagus + Diskon)`;
+    `• <b>Dividen ≥ 5%</b> | <b>Hybrid</b> (Bagus + Diskon)${liveSection}`;
+
+  const keyboard = [
+    [
+      { text: "📉 Swing Diskon", callback_data: `pr:${market}:sd:0:00:0` },
+      { text: "🔄 Swing Rebound", callback_data: `pr:${market}:sr:0:00:0` },
+    ],
+    [
+      { text: "📈 Uptrend Pullback", callback_data: `pr:${market}:up:0:00:0` },
+      { text: "🚀 Breakout 20h", callback_data: `pr:${market}:bo:0:00:0` },
+    ],
+    [{ text: "🎯 Template Pak Purbaya (Custom 1–4)", callback_data: `pb:${market}:1110:A:0:00` }],
+    [
+      { text: "💎 Value Murah", callback_data: `pr:${market}:val:0:00:0` },
+      { text: "💰 Dividen ≥ 5%", callback_data: `pr:${market}:div:0:00:0` },
+    ],
+    [{ text: "⭐ Hybrid: Fundamental Bagus + Diskon", callback_data: `pr:${market}:hyb:0:00:0` }],
+  ];
+  if (isIdx) {
+    keyboard.push([
+      { text: "⚡ Live Intraday, BSJP & Watchlist Pagi", callback_data: "live:idx" },
+    ]);
+  }
+  keyboard.push([{ text: "⚙️ Custom Indikator Bebas", callback_data: `m:${market}:1000:A:d1:0:00` }]);
+  keyboard.push([{ text: "⬅️ Ganti Pasar", callback_data: "home" }]);
+
+  return {
+    text,
+    reply_markup: { inline_keyboard: keyboard },
+  };
+}
+
+function buildLiveMenuView() {
+  const text =
+    "⚡ <b>Live Intraday, BSJP &amp; Watchlist Pagi — 🇮🇩 IDX</b>\n\n" +
+    "Menu khusus untuk memantau momentum pagi, <b>Open = Low</b>, &amp; kandidat <b>BSJP sore</b> pada saham likuid IDX.\n\n" +
+    "⏰ <b>Jadwal Alert Otomatis (Senin–Jumat):</b>\n" +
+    "• <b>08:15 WIB</b> — 📋 Watchlist Pantau Pagi (instan dr tutup kemarin)\n" +
+    "• <b>09:20 WIB</b> — ⚡ Alert Awal Sesi (lonjakan pagi / Open=Low)\n" +
+    "• <b>15:20 WIB</b> — 🌅 Alert BSJP Sore (jelang pre-closing 15:50 WIB)\n\n" +
+    "<i>Catatan: Data live gratis IDX punya jeda ±10–15 menit &amp; tanpa bid/offer. Gunakan hasil bot sebagai radar, lalu cek bid/offer real-time di Stockbit sebelum eksekusi. Bukan saran investasi.</i>";
 
   return {
     text,
     reply_markup: {
       inline_keyboard: [
+        [{ text: "📋 Watchlist Pantau Pagi (Instan)", callback_data: "wl:idx:0:0" }],
+        [{ text: "🌅 Scan Live BSJP Sekarang", callback_data: "lr:bsjp" }],
+        [{ text: "⚡ Scan Live Awal Sesi / Momentum", callback_data: "lr:opening" }],
+        [{ text: "🟢 Scan Live Open = Low Sekarang", callback_data: "lr:open_low" }],
         [
-          { text: "📉 Swing Diskon", callback_data: `pr:${market}:sd:0:00:0` },
-          { text: "🔄 Swing Rebound", callback_data: `pr:${market}:sr:0:00:0` },
+          { text: "⬅️ Gaya Trading", callback_data: "hub:idx" },
+          { text: "🏠 Menu Utama", callback_data: "home" },
         ],
-        [
-          { text: "📈 Uptrend Pullback", callback_data: `pr:${market}:up:0:00:0` },
-          { text: "🚀 Breakout 20h", callback_data: `pr:${market}:bo:0:00:0` },
-        ],
-        [{ text: "🎯 Template Pak Purbaya (Custom 1–4)", callback_data: `pb:${market}:1110:A:0:00` }],
-        [
-          { text: "💎 Value Murah", callback_data: `pr:${market}:val:0:00:0` },
-          { text: "💰 Dividen ≥ 5%", callback_data: `pr:${market}:div:0:00:0` },
-        ],
-        [{ text: "⭐ Hybrid: Fundamental Bagus + Diskon", callback_data: `pr:${market}:hyb:0:00:0` }],
-        [{ text: "⚙️ Custom Indikator Bebas", callback_data: `m:${market}:100:A:d1:0:00` }],
-        [{ text: "⬅️ Ganti Pasar", callback_data: "home" }],
       ],
     },
   };
+}
+
+function evaluateWatchlistStock(stock, priceCode) {
+  if (!stock || stock.liq !== true) return null;
+  const c = Number(stock.c || 0);
+  const o = Number(stock.o || 0);
+  const h = Number(stock.h || 0);
+  const m5 = Number(stock.m5 || 0);
+  const m20 = Number(stock.m20 || 0);
+  const m200 = Number(stock.m200 || 0);
+  const hi20 = Number(stock.hi20 || 0);
+  const ch = Number(stock.ch || 0);
+  const vr = stock.vr !== null && stock.vr !== undefined ? Number(stock.vr) : 0;
+
+  if (c <= 0 || o <= 0 || h <= 0 || c < o) return null;
+  if (!matchesPriceRange(c, priceCode)) return null;
+  if (ch < 1.5 || ch > 20.0) return null;
+
+  const fromHighPct = ((h - c) / h) * 100.0;
+  if (fromHighPct > 2.5) return null;
+  if (!(m5 > 0 && c > m5 && m20 > 0 && c > m20)) return null;
+
+  const isOl = isStockOpenLow(stock);
+  const isBo20 = hi20 > 0 && c >= hi20;
+  if (!(vr >= 1.3 || isOl || isBo20)) return null;
+
+  const score =
+    (isOl ? 30 : 0) +
+    (isBo20 ? 20 : 0) +
+    Math.min(vr, 4) * 10 +
+    Math.max(0, 2.5 - fromHighPct) * 6 +
+    (m200 > 0 && c > m200 ? 10 : 0);
+
+  return {
+    ...stock,
+    ch,
+    vrVal: vr,
+    isOl,
+    isBo20,
+    fromHighPct: Math.round(fromHighPct * 100) / 100,
+    score: Math.round(score * 100) / 100,
+  };
+}
+
+function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
+  const priceCode = normalizePriceCode(priceRaw);
+  const list = [];
+  for (const s of snapshot.stocks || []) {
+    try {
+      const ev = evaluateWatchlistStock(s, priceCode);
+      if (ev) list.push(ev);
+    } catch {}
+  }
+  list.sort((a, b) => b.score - a.score);
+
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * PAGE_SIZE;
+  const pageItems = list.slice(start, start + PAGE_SIZE);
+  const currency = snapshot.currency || "Rp";
+
+  const lines = [
+    "📋 <b>WATCHLIST PANTAU PAGI IDX</b>",
+    `📅 Basis data penutupan: <b>${escapeHtml(formatDateId(snapshot.as_of_date))}</b>`,
+    `<i>Saham likuid (${snapshot.liquid_count}) tutup kuat dekat High + momentum/volume untuk dipantau 09:00–09:25 WIB.</i>`,
+  ];
+  if (!isAlert) {
+    lines.push(`Harga: <b>${escapeHtml(formatPriceFilterLabel("idx", priceCode))}</b>`);
+  }
+  lines.push("");
+
+  if (total === 0) {
+    lines.push("ℹ️ Tidak ada saham likuid yang memenuhi kriteria watchlist pantau pagi pada filter ini.");
+    lines.push("💡 Gunakan <b>⚡ Scan Live Awal Sesi</b> setelah jam 09:20 WIB untuk pantau lonjakan pagi.");
+  } else {
+    lines.push(
+      isAlert
+        ? `🟢 <b>LOLOS: ${total} saham</b> (tampilkan ${pageItems.length} skor tertinggi)`
+        : `🟢 <b>LOLOS: ${total} saham</b> (hal ${safePage + 1}/${totalPages}, urut skor tertinggi)`
+    );
+    pageItems.forEach((it, idx) => {
+      const rank = start + idx + 1;
+      const link = stockChartUrl(it.s, "idx");
+      const priceStr = formatPriceId(it.c, currency);
+      const chStr = formatNumId(it.ch, 1);
+      const vrStr = it.vrVal > 0 ? `${formatNumId(it.vrVal, 1)}x` : "-";
+      const badges = [];
+      if (it.isOl) badges.push("🟢 Open=Low");
+      if (it.isBo20) badges.push("🔥 Breakout 20h");
+      badges.push(
+        it.fromHighPct <= 0.05 ? "Di High" : `Dekat High (-${formatNumId(it.fromHighPct, 1)}%)`
+      );
+      lines.push(
+        `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${priceStr} (+${chStr}%)\n` +
+          `   Vol: ${vrStr} • ${badges.join(" | ")}`
+      );
+    });
+    lines.push("");
+    lines.push("<i>Cek bid/offer real-time di Stockbit jam 08:50–09:25 WIB sebelum masuk/jual BSJP.</i>");
+  }
+  lines.push("<i>Bukan saran investasi.</i>");
+
+  const kb = [];
+  for (let i = 0; i < pageItems.length; i += 5) {
+    kb.push(
+      pageItems.slice(i, i + 5).map((it) => ({
+        text: `🔍 ${it.s}`,
+        callback_data: isAlert
+          ? `d:idx:${it.s}:hub`
+          : `d:idx:${it.s}:wl:${priceCode}:${safePage}`,
+      }))
+    );
+  }
+
+  if (!isAlert && totalPages > 1) {
+    const nav = [];
+    if (safePage > 0) {
+      nav.push({ text: "⬅️ Sebelumnya", callback_data: `wl:idx:${priceCode}:${safePage - 1}` });
+    }
+    if (safePage + 1 < totalPages) {
+      nav.push({ text: "Lihat selanjutnya ➡️", callback_data: `wl:idx:${priceCode}:${safePage + 1}` });
+    }
+    if (nav.length > 0) kb.push(nav);
+  }
+
+  if (!isAlert) {
+    const nextP = nextPriceCode(priceCode);
+    kb.push([
+      {
+        text: `💰 Harga: ${formatPriceFilterLabel("idx", priceCode)}`,
+        callback_data: `wl:idx:${nextP}:0`,
+      },
+      { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+    ]);
+    kb.push([
+      { text: "⬅️ Gaya Trading", callback_data: "hub:idx" },
+      { text: "🏠 Menu Utama", callback_data: "home" },
+    ]);
+  } else {
+    kb.push([
+      { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+      { text: "🏠 Menu Utama", callback_data: "home" },
+    ]);
+  }
+
+  return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
+}
+
+async function triggerIntradayWorkflow(env, mode, triggerSource = "manual") {
+  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/intraday_idx.yml/dispatches`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "stock-screener-telegram-worker",
+    },
+    body: JSON.stringify({
+      ref: "main",
+      inputs: {
+        mode,
+        trigger_source: triggerSource,
+      },
+    }),
+  });
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(`Gagal memicu scan intraday (HTTP ${resp.status}): ${detail.slice(0, 180)}`);
+  }
 }
 
 function buildPurbayaMenuView(market, state) {
@@ -1047,6 +1267,11 @@ function buildScanResultView(snapshot, market, state, page) {
     if (state.mode === "AND" && orList.length > 0) {
       lines.push(`💡 Coba tekan tombol pindah ke mode <b>OR (${orList.length} saham)</b> di bawah.`);
     }
+    if (state.selected.includes("open_low") && state.streakDir === "down") {
+      lines.push(
+        "💡 <i>Tips: Saham Open = Low umumnya hijau/naik — coba ubah Arah H-n ke <b>Naik H-1</b> atau <b>Nonaktif</b> di menu filter.</i>"
+      );
+    }
   } else {
     lines.push(
       `🟢 <b>LOLOS: ${total} saham</b> (hal ${safePage + 1}/${totalPages}, urut skor tertinggi)`
@@ -1059,11 +1284,12 @@ function buildScanResultView(snapshot, market, state, page) {
       const slStr = formatShortPrice(it.sl, currency);
       const tpSign = it.tpPct >= 0 ? "+" : "";
       const tpPctStr = formatNumId(it.tpPct, 1);
+      const olTag = isStockOpenLow(it) ? " 🟢OL" : "";
       const gapTag = it.gap ? " ⚠️bolong" : "";
       const liqTag = it.liq ? "" : " 🔸";
       lines.push(
         `${rank}. <a href="${tv}"><b>${escapeHtml(it.s)}</b></a> | ${closeStr} | ` +
-          `${formatStreakText(it.ds, it.us)} | SMA21 ${tpStr} (${tpSign}${tpPctStr}%) | SL -7% ${slStr}${liqTag}${gapTag}`
+          `${formatStreakText(it.ds, it.us)} | SMA21 ${tpStr} (${tpSign}${tpPctStr}%) | SL -7% ${slStr}${olTag}${liqTag}${gapTag}`
       );
     });
   }
@@ -1312,6 +1538,15 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
   lines.push(
     `📅 Data: <b>${escapeHtml(formatDateId(stock.d))}</b> (${formatStreakText(ds, us)}) | Likuiditas: <b>${stock.liq ? "Tinggi" : "Menengah/Sepi"}</b>${stock.gap ? " ⚠️<i>bolong</i>" : ""}`
   );
+  if (stock.o && stock.h && stock.l) {
+    const chVal = stock.ch !== null && stock.ch !== undefined ? Number(stock.ch) : null;
+    const chTxt =
+      chVal !== null ? ` (${chVal >= 0 ? "+" : ""}${formatNumId(chVal, 1)}%)` : "";
+    const olBadge = isStockOpenLow(stock) ? " • 🟢 <b>Open = Low</b>" : "";
+    lines.push(
+      `📊 O: ${formatShortPrice(stock.o, currency)} | H: ${formatShortPrice(stock.h, currency)} | L: ${formatShortPrice(stock.l, currency)} | C: ${formatShortPrice(close, currency)}${chTxt}${olBadge}`
+    );
+  }
 
   // Blok Peluang Historis, Kecenderungan, & Rencana TP1/TP2/SL
   lines.push(...buildTradingPlanAnalysis(stock, currency, slPct));
@@ -1891,6 +2126,105 @@ export default {
         return new Response("OK");
       }
 
+      // Menu Live Intraday, BSJP & Watchlist Pagi (IDX): live:idx
+      if (action === "live") {
+        const view = buildLiveMenuView();
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text: view.text,
+          parse_mode: "HTML",
+          reply_markup: view.reply_markup,
+        });
+        return new Response("OK");
+      }
+
+      // Watchlist Pantau Pagi (Instan dr snapshot): wl:idx:<priceCode>:<page>
+      if (action === "wl") {
+        const priceCode = normalizePriceCode(parts[2]);
+        const page = Number(parts[3] || 0);
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "⚡ Menyusun Watchlist Pagi...",
+        });
+        try {
+          const snapshot = await fetchSnapshot(env, "idx");
+          const view = buildWatchlistView(snapshot, priceCode, page, false);
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: view.text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: view.reply_markup,
+          });
+        } catch (err) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [[{ text: "🏠 Menu Utama", callback_data: "home" }]] },
+          });
+        }
+        return new Response("OK");
+      }
+
+      // Jalankan Scan Live Intraday via GitHub Actions: lr:<mode>
+      if (action === "lr") {
+        const liveMode = parts[1];
+        const modeTitles = {
+          bsjp: "🌅 Scan Live BSJP Sore",
+          opening: "⚡ Scan Live Awal Sesi / Momentum",
+          open_low: "🟢 Scan Live Open = Low",
+        };
+        if (!modeTitles[liveMode]) {
+          await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id, text: "Mode tidak valid." });
+          return new Response("OK");
+        }
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "🚀 Memicu scan live IDX...",
+        });
+        try {
+          await triggerIntradayWorkflow(env, liveMode, "manual");
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text:
+              `⏳ <b>${modeTitles[liveMode]} sedang berjalan...</b>\n\n` +
+              `Bot sedang mengunduh harga intraday ~110 saham likuid IDX secara live.\n` +
+              `Hasil akan langsung masuk ke chat ini dalam ±20–40 detik.`,
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                  { text: "🏠 Menu Utama", callback_data: "home" },
+                ],
+              ],
+            },
+          });
+        } catch (err) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                  { text: "🏠 Menu Utama", callback_data: "home" },
+                ],
+              ],
+            },
+          });
+        }
+        return new Response("OK");
+      }
+
       // Preset Gaya Trading (1 klik): pr:<market>:<presetId>:<priceCode>:<lb>:<page>
       if (action === "pr") {
         const market = parts[1] === "us" ? "us" : "idx";
@@ -2058,7 +2392,11 @@ export default {
         const kind = parts[3];
         let backCallback = `hub:${market}`;
 
-        if (kind === "pr") {
+        if (kind === "hub") {
+          backCallback = `hub:${market}`;
+        } else if (kind === "wl") {
+          backCallback = `wl:${market}:${parts[4] || "0"}:${parts[5] || "0"}`;
+        } else if (kind === "pr") {
           backCallback = `pr:${market}:${parts[4]}:${parts[5]}:${parts[6]}:${parts[7]}`;
         } else if (kind === "pb") {
           const pbPack = String(parts[4] || "1110A");
@@ -2066,10 +2404,11 @@ export default {
           const modeChar = pbPack.slice(4, 5) || "A";
           backCallback = `pbr:${market}:${bits}:${modeChar}:${parts[5]}:${parts[6]}:${parts[7]}`;
         } else if (kind === "c") {
-          const cPack = String(parts[4] || "100Ad1");
-          const bits = cPack.slice(0, 3);
-          const modeChar = cPack.slice(3, 4) || "A";
-          const streakCode = cPack.slice(4) || "d1";
+          const cPack = String(parts[4] || "1000Ad1");
+          const m = cPack.match(/^([01]{3,4})([AO])(.+)$/);
+          const bits = m ? m[1].padEnd(4, "0") : "1000";
+          const modeChar = m ? m[2] : "A";
+          const streakCode = m ? m[3] : "d1";
           backCallback = `p:${market}:${bits}:${modeChar}:${streakCode}:${parts[5]}:${parts[6]}:${parts[7]}`;
         }
 
@@ -2101,5 +2440,38 @@ export default {
     }
 
     return new Response("OK");
+  },
+
+  async scheduled(event, env, ctx) {
+    const allowedId = String(env.ALLOWED_CHAT_ID || "").trim();
+    if (!allowedId) return;
+
+    const cron = String(event?.cron || "").trim();
+    try {
+      if (cron === "15 1 * * 1-5") {
+        // 08:15 WIB Senin-Jumat: Watchlist Pantau Pagi instan dr snapshot_idx.json
+        const snapshot = await fetchSnapshot(env, "idx");
+        const view = buildWatchlistView(snapshot, "0", 0, true);
+        await tgApi(env, "sendMessage", {
+          chat_id: allowedId,
+          text: view.text,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+          reply_markup: view.reply_markup,
+        });
+      } else if (cron === "20 2 * * 1-5") {
+        // 09:20 WIB Senin-Jumat: Alert Awal Sesi IDX
+        await triggerIntradayWorkflow(env, "opening", "auto");
+      } else if (cron === "20 8 * * 1-5") {
+        // 15:20 WIB Senin-Jumat: Alert BSJP Sore IDX
+        await triggerIntradayWorkflow(env, "bsjp", "auto");
+      }
+    } catch (err) {
+      await tgApi(env, "sendMessage", {
+        chat_id: allowedId,
+        text: `⚠️ Gagal menjalankan jadwal otomatis (${escapeHtml(cron)}): ${escapeHtml(String(err.message || err))}`,
+        parse_mode: "HTML",
+      });
+    }
   },
 };

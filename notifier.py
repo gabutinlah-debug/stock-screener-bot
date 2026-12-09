@@ -103,6 +103,7 @@ def send_telegram_message(
     chat_id: str | None = None,
     parse_mode: str | None = "HTML",
     timeout: int = 20,
+    reply_markup: dict[str, Any] | None = None,
 ) -> bool:
     """Mengirim pesan ke Telegram Bot API (otomatis memecah pesan panjang)."""
     bot_token = token or os.environ.get("TELEGRAM_TOKEN", "").strip()
@@ -125,6 +126,8 @@ def send_telegram_message(
         }
         if parse_mode:
             payload["parse_mode"] = parse_mode
+        if reply_markup and idx == total:
+            payload["reply_markup"] = reply_markup
         resp = requests.post(url, json=payload, timeout=timeout)
         if not resp.ok:
             raise RuntimeError(

@@ -6,7 +6,12 @@ from typing import Any
 
 import yaml
 
-from cache_manager import build_market_snapshot, save_snapshot, update_market_cache
+from cache_manager import (
+    build_market_snapshot,
+    load_market_from_cache,
+    save_snapshot,
+    update_market_cache,
+)
 from data_fetcher import load_universe
 
 
@@ -21,6 +26,11 @@ def main() -> None:
     )
     parser.add_argument("--market", choices=["idx", "us", "all"], default="all")
     parser.add_argument("--config", default="config.yaml")
+    parser.add_argument(
+        "--no-fetch",
+        action="store_true",
+        help="Bangun ulang snapshot langsung dari cache SQLite lokal tanpa mengunduh ulang.",
+    )
     args = parser.parse_args()
 
     config_path = Path(args.config).resolve()
@@ -44,14 +54,18 @@ def main() -> None:
             base_dir, m_cfg.get("universe_file", f"{market_key}.txt")
         )
         tickers = load_universe(universe_path)
-        print(f"[{market_key.upper()}] Memperbarui cache untuk {len(tickers)} saham...")
-
-        data_map, failed = update_market_cache(
-            db_path=db_path,
-            tickers=tickers,
-            period=period,
-            min_trading_days=min_days,
-        )
+        if args.no_fetch:
+            print(f"[{market_key.upper()}] Memuat cache SQLite lokal untuk {len(tickers)} saham...")
+            data_map = load_market_from_cache(db_path=db_path, tickers=tickers)
+            failed = []
+        else:
+            print(f"[{market_key.upper()}] Memperbarui cache untuk {len(tickers)} saham...")
+            data_map, failed = update_market_cache(
+                db_path=db_path,
+                tickers=tickers,
+                period=period,
+                min_trading_days=min_days,
+            )
         snapshot = build_market_snapshot(
             market_key=market_key,
             tickers=tickers,

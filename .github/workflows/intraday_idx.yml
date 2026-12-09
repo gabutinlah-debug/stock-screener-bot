@@ -1,0 +1,56 @@
+name: Intraday & BSJP Screener IDX
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Mode intraday IDX (bsjp, opening, open_low, atau watchlist)'
+        required: true
+        default: 'bsjp'
+        type: choice
+        options:
+          - bsjp
+          - opening
+          - open_low
+          - watchlist
+      trigger_source:
+        description: 'Sumber pemicu (auto = lewati jika bursa libur, manual = tampilkan sesi terakhir)'
+        required: false
+        default: 'manual'
+        type: choice
+        options:
+          - auto
+          - manual
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intraday-idx-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  run-intraday-idx:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Jalankan Screener Intraday IDX
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python intraday_idx.py \
+            --mode "${{ inputs.mode }}" \
+            --trigger-source "${{ inputs.trigger_source }}"
