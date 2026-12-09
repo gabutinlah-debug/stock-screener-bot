@@ -82,5 +82,145 @@
     "reasons": [
       "Kembali ke SMA 21 (622.07)"
     ]
+  },
+  {
+    "ticker": "AMD",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 451.14,
+    "exit_close": 418.96,
+    "return_pct": -7.13,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 419.56)"
+    ]
+  },
+  {
+    "ticker": "AMZN",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 254.52,
+    "exit_close": 259.43,
+    "return_pct": 1.93,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (259.22)"
+    ]
+  },
+  {
+    "ticker": "BKR",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 47.68,
+    "exit_close": 48.16,
+    "return_pct": 1.01,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (47.83)"
+    ]
+  },
+  {
+    "ticker": "DDOG",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 174.64,
+    "exit_close": 188.88,
+    "return_pct": 8.15,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (175.37)"
+    ]
+  },
+  {
+    "ticker": "HPE",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 43.97,
+    "exit_close": 47.18,
+    "return_pct": 7.3,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (45.89)"
+    ]
+  },
+  {
+    "ticker": "MELI",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 1467.1,
+    "exit_close": 1479.13,
+    "return_pct": 0.82,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,473.76)"
+    ]
+  },
+  {
+    "ticker": "ROK",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 390.82,
+    "exit_close": 394.23,
+    "return_pct": 0.87,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (392.92)"
+    ]
+  },
+  {
+    "ticker": "SNOW",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 282.53,
+    "exit_close": 298.28,
+    "return_pct": 5.57,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (284.19)"
+    ]
+  },
+  {
+    "ticker": "TTD",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 14.19,
+    "exit_close": 15.35,
+    "return_pct": 8.17,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (14.79)"
+    ]
+  },
+  {
+    "ticker": "XOM",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-08",
+    "harga_sinyal": 162.15,
+    "exit_close": 162.74,
+    "return_pct": 0.36,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (162.53)"
+    ]
   }
 ]
