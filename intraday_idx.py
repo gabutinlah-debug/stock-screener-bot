@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import html
 import json
+import os
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import requests
 import yfinance as yf
 
 from notifier import (
+    edit_telegram_message,
     format_date_id,
     format_num_id,
     format_price_id,
@@ -68,12 +72,16 @@ def _load_snapshot_stocks(
     return snapshot, selected, snap_by_ticker
 
 
-def _build_detail_keyboard(items: list[dict[str, Any]]) -> dict[str, Any]:
+def _build_detail_keyboard(items: list[dict[str, Any]], mode: str = "watchlist") -> dict[str, Any]:
     rows: list[list[dict[str, str]]] = []
+    cb_suffix = "wl:0:0:0" if mode == "watchlist" else f"lv:{mode}"
     codes = [str(it["s"]) for it in items[:10]]
     for i in range(0, len(codes), 5):
         rows.append(
-            [{"text": f"🔍 {code}", "callback_data": f"d:idx:{code}:hub"} for code in codes[i : i + 5]]
+            [
+                {"text": f"🔍 {code}", "callback_data": f"d:idx:{code}:{cb_suffix}"}
+                for code in codes[i : i + 5]
+            ]
         )
     rows.append(
         [
@@ -82,6 +90,57 @@ def _build_detail_keyboard(items: list[dict[str, Any]]) -> dict[str, Any]:
         ]
     )
     return {"inline_keyboard": rows}
+
+
+def _save_live_result_to_github(
+    mode: str, text: str, reply_markup: dict[str, Any]
+) -> None:
+    """Simpan hasil scan live ke branch terpisah 'live-cache' agar tombol Kembali memulihkan daftarnya."""
+    if mode not in ("bsjp", "opening", "open_low"):
+        return
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not token or not repo:
+        return
+
+    api_url = f"https://api.github.com/repos/{repo}/contents/live_{mode}.json"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "stock-screener-intraday-idx",
+    }
+    try:
+        sha = None
+        get_resp = requests.get(f"{api_url}?ref=live-cache", headers=headers, timeout=15)
+        if get_resp.status_code == 200:
+            sha = get_resp.json().get("sha")
+
+        payload_obj = {
+            "mode": mode,
+            "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "text": text,
+            "reply_markup": reply_markup,
+        }
+        encoded = base64.b64encode(
+            json.dumps(payload_obj, ensure_ascii=False).encode("utf-8")
+        ).decode("ascii")
+
+        put_body: dict[str, Any] = {
+            "message": f"chore(live-cache): update live_{mode}.json",
+            "content": encoded,
+            "branch": "live-cache",
+        }
+        if sha:
+            put_body["sha"] = sha
+
+        put_resp = requests.put(api_url, headers=headers, json=put_body, timeout=20)
+        if not put_resp.ok:
+            print(
+                f"[live-cache warn] Gagal simpan live_{mode}.json (HTTP {put_resp.status_code}): "
+                f"{put_resp.text[:160]}"
+            )
+    except Exception as exc:
+        print(f"[live-cache warn] {exc}")
 
 
 def _extract_ticker_df(raw: pd.DataFrame | None, ticker: str, single_mode: bool) -> pd.DataFrame | None:
@@ -540,6 +599,7 @@ def main() -> None:
         default="manual",
     )
     parser.add_argument("--snapshot", default="cache/snapshot_idx.json")
+    parser.add_argument("--message-id", default="")
     parser.add_argument("--liquid-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -558,7 +618,7 @@ def main() -> None:
         text = format_watchlist_message(
             snapshot, items, len(selected_stocks), liquid_only=args.liquid_only
         )
-        reply_markup = _build_detail_keyboard(items)
+        reply_markup = _build_detail_keyboard(items, args.mode)
     else:
         today_wib = _now_wib().strftime("%Y-%m-%d")
         clock_wib, _ = _fetch_live_clock_wib()
@@ -583,7 +643,7 @@ def main() -> None:
             scanned_count=scanned_count,
             liquid_only=args.liquid_only,
         )
-        reply_markup = _build_detail_keyboard(items)
+        reply_markup = _build_detail_keyboard(items, args.mode)
 
     if args.dry_run:
         print(text)
@@ -591,7 +651,17 @@ def main() -> None:
         print(json.dumps(reply_markup, ensure_ascii=False))
         return
 
-    send_telegram_message(text, parse_mode="HTML", reply_markup=reply_markup)
+    _save_live_result_to_github(args.mode, text, reply_markup)
+    msg_id_raw = str(args.message_id or "").strip()
+    if msg_id_raw.isdigit() and int(msg_id_raw) > 0:
+        edit_telegram_message(
+            text,
+            message_id=int(msg_id_raw),
+            parse_mode="HTML",
+            reply_markup=reply_markup,
+        )
+    else:
+        send_telegram_message(text, parse_mode="HTML", reply_markup=reply_markup)
     print(f"[IDX {args.mode}] Notifikasi Telegram terkirim ({len(items)} saham lolos).")
 
 

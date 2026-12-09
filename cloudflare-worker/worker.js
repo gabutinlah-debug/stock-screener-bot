@@ -266,8 +266,8 @@ function escapeHtml(str) {
 // FETCH SNAPSHOT & PROFIL ON-DEMAND
 // ============================================================================
 
-async function fetchGithubRawJson(env, repoPath) {
-  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/contents/${repoPath}?ref=main`;
+async function fetchGithubRawJson(env, repoPath, ref = "main") {
+  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/contents/${repoPath}?ref=${encodeURIComponent(ref)}`;
   const resp = await fetch(url, {
     headers: {
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,
@@ -279,6 +279,10 @@ async function fetchGithubRawJson(env, repoPath) {
     throw new Error(`Gagal membaca ${repoPath} (HTTP ${resp.status}).`);
   }
   return resp.json();
+}
+
+async function fetchLiveCache(env, mode) {
+  return fetchGithubRawJson(env, `live_${mode}.json`, "live-cache");
 }
 
 async function fetchSnapshot(env, market) {
@@ -819,7 +823,7 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false, liqOnly =
       pageItems.slice(i, i + 5).map((it) => ({
         text: `🔍 ${it.s}`,
         callback_data: isAlert
-          ? `d:idx:${it.s}:hub`
+          ? `d:idx:${it.s}:wl:0:0:0`
           : `d:idx:${it.s}:wl:${priceCode}:${liqChar}:${safePage}`,
       }))
     );
@@ -868,7 +872,7 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false, liqOnly =
   return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
 }
 
-async function triggerIntradayWorkflow(env, mode, triggerSource = "manual") {
+async function triggerIntradayWorkflow(env, mode, triggerSource = "manual", messageId = "") {
   const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/intraday_idx.yml/dispatches`;
   const resp = await fetch(url, {
     method: "POST",
@@ -883,6 +887,7 @@ async function triggerIntradayWorkflow(env, mode, triggerSource = "manual") {
       inputs: {
         mode,
         trigger_source: triggerSource,
+        message_id: messageId ? String(messageId) : "",
       },
     }),
   });
@@ -1837,7 +1842,10 @@ function buildAfterNewsKeyboard(ticker, market) {
   const otherLabel = other === "us" ? "🇺🇸 Cari di berita AS" : "🇮🇩 Cari di berita Indo";
   return {
     inline_keyboard: [
-      [{ text: otherLabel, callback_data: `n:${other}:${ticker}` }],
+      [
+        { text: `🔍 Detail ${ticker}`, callback_data: `d:${market}:${ticker}:hub` },
+        { text: otherLabel, callback_data: `n:${other}:${ticker}` },
+      ],
       [
         { text: "📰 Saham lain", callback_data: "news" },
         { text: "🏠 Menu utama", callback_data: "home" },
@@ -1846,7 +1854,7 @@ function buildAfterNewsKeyboard(ticker, market) {
   };
 }
 
-async function sendNews(env, chatId, ticker, market) {
+async function sendNews(env, chatId, ticker, market, editMessageId = null) {
   const t = normalizeTicker(ticker);
   if (!isTickerLike(t)) {
     await tgApi(env, "sendMessage", {
@@ -1863,13 +1871,25 @@ async function sendNews(env, chatId, ticker, market) {
   } catch (err) {
     text = `❌ Gagal mengambil berita ${escapeHtml(t)}: ${escapeHtml(String(err.message || err))}`;
   }
-  await tgApi(env, "sendMessage", {
-    chat_id: chatId,
-    text,
-    parse_mode: "HTML",
-    disable_web_page_preview: true,
-    reply_markup: buildAfterNewsKeyboard(t, market),
-  });
+  const markup = buildAfterNewsKeyboard(t, market);
+  if (editMessageId) {
+    await tgApi(env, "editMessageText", {
+      chat_id: chatId,
+      message_id: editMessageId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: markup,
+    });
+  } else {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: markup,
+    });
+  }
 }
 
 // ============================================================================
@@ -2128,7 +2148,7 @@ export default {
           callback_query_id: cq.id,
           text: `🔎 Mencari berita ${ticker}...`,
         });
-        await sendNews(env, chatId, ticker, newsMarket === "us" ? "us" : "idx");
+        await sendNews(env, chatId, ticker, newsMarket === "us" ? "us" : "idx", messageId);
         return new Response("OK");
       }
 
@@ -2215,14 +2235,14 @@ export default {
           text: "🚀 Memicu scan live IDX...",
         });
         try {
-          await triggerIntradayWorkflow(env, liveMode, "manual");
+          await triggerIntradayWorkflow(env, liveMode, "manual", messageId);
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
             text:
               `⏳ <b>${modeTitles[liveMode]} sedang berjalan...</b>\n\n` +
               `Bot sedang mengunduh harga intraday semua saham IDX (~860 saham) secara live.\n` +
-              `Hasil akan langsung masuk ke chat ini dalam ±45–75 detik.`,
+              `Pesan ini akan langsung berubah menjadi hasil scan dalam ±45–75 detik.`,
             parse_mode: "HTML",
             reply_markup: {
               inline_keyboard: [
@@ -2247,6 +2267,36 @@ export default {
                 ],
               ],
             },
+          });
+        }
+        return new Response("OK");
+      }
+
+      // Pulihkan daftar hasil scan Live Intraday terakhir: lv:<mode>
+      if (action === "lv") {
+        const liveMode = parts[1] || "bsjp";
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "↩️ Kembali ke daftar scan...",
+        });
+        try {
+          const cached = await fetchLiveCache(env, liveMode);
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: cached.text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: cached.reply_markup,
+          });
+        } catch {
+          const view = buildLiveMenuView();
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `ℹ️ <i>Daftar scan ${escapeHtml(liveMode.toUpperCase())} belum tersimpan di cache. Silakan jalankan scan ulang.</i>\n\n${view.text}`,
+            parse_mode: "HTML",
+            reply_markup: view.reply_markup,
           });
         }
         return new Response("OK");
@@ -2421,6 +2471,8 @@ export default {
 
         if (kind === "hub") {
           backCallback = `hub:${market}`;
+        } else if (kind === "lv") {
+          backCallback = `lv:${parts[4] || "bsjp"}`;
         } else if (kind === "wl") {
           backCallback =
             parts.length >= 7

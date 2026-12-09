@@ -21,9 +21,14 @@ on:
         options:
           - auto
           - manual
+      message_id:
+        description: 'ID pesan Telegram yang akan diedit langsung (kosong = kirim baru)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: intraday-idx-${{ inputs.mode }}
@@ -50,7 +55,10 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           python intraday_idx.py \
             --mode "${{ inputs.mode }}" \
-            --trigger-source "${{ inputs.trigger_source }}"
+            --trigger-source "${{ inputs.trigger_source }}" \
+            --message-id "${{ inputs.message_id }}"

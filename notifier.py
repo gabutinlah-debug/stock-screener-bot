@@ -136,6 +136,56 @@ def send_telegram_message(
     return True
 
 
+def edit_telegram_message(
+    text: str,
+    message_id: int,
+    token: str | None = None,
+    chat_id: str | None = None,
+    parse_mode: str | None = "HTML",
+    timeout: int = 20,
+    reply_markup: dict[str, Any] | None = None,
+) -> bool:
+    """Mengubah pesan Telegram yang sudah ada secara langsung (in-place); fallback ke send_telegram_message jika gagal."""
+    bot_token = token or os.environ.get("TELEGRAM_TOKEN", "").strip()
+    target_chat_id = chat_id or os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+    if not bot_token or not target_chat_id:
+        raise RuntimeError(
+            "TELEGRAM_TOKEN atau TELEGRAM_CHAT_ID belum disetel di environment/Secrets."
+        )
+
+    safe_text = text if len(text) <= TELEGRAM_MAX_LENGTH else text[: TELEGRAM_MAX_LENGTH - 20] + "\n..."
+    url = f"https://api.telegram.org/bot{bot_token}/editMessageText"
+    payload: dict[str, Any] = {
+        "chat_id": target_chat_id,
+        "message_id": int(message_id),
+        "text": safe_text,
+        "disable_web_page_preview": True,
+    }
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+
+    try:
+        resp = requests.post(url, json=payload, timeout=timeout)
+        body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+        if resp.ok and body.get("ok", True):
+            return True
+        print(f"[Telegram edit fallback] HTTP {resp.status_code}: {resp.text[:200]}")
+    except Exception as exc:
+        print(f"[Telegram edit fallback] {exc}")
+
+    return send_telegram_message(
+        text,
+        token=token,
+        chat_id=chat_id,
+        parse_mode=parse_mode,
+        timeout=timeout,
+        reply_markup=reply_markup,
+    )
+
+
 def format_screener_report(
     market_label: str,
     run_date: str,
