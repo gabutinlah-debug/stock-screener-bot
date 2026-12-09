@@ -673,7 +673,7 @@ function buildHubView(market) {
 function buildLiveMenuView() {
   const text =
     "⚡ <b>Live Intraday, BSJP &amp; Watchlist Pagi — 🇮🇩 IDX</b>\n\n" +
-    "Menu khusus untuk memantau momentum pagi, <b>Open = Low</b>, &amp; kandidat <b>BSJP sore</b> pada saham likuid IDX.\n\n" +
+    "Menu khusus untuk memantau momentum pagi, <b>Open = Low</b>, &amp; kandidat <b>BSJP sore</b> pada semua saham IDX (likuid &amp; non-likuid; non-likuid ditandai 🔸).\n\n" +
     "⏰ <b>Jadwal Alert Otomatis (Senin–Jumat):</b>\n" +
     "• <b>08:15 WIB</b> — 📋 Watchlist Pantau Pagi (instan dr tutup kemarin)\n" +
     "• <b>09:20 WIB</b> — ⚡ Alert Awal Sesi (lonjakan pagi / Open=Low)\n" +
@@ -684,7 +684,7 @@ function buildLiveMenuView() {
     text,
     reply_markup: {
       inline_keyboard: [
-        [{ text: "📋 Watchlist Pantau Pagi (Instan)", callback_data: "wl:idx:0:0" }],
+        [{ text: "📋 Watchlist Pantau Pagi (Instan)", callback_data: "wl:idx:0:0:0" }],
         [{ text: "🌅 Scan Live BSJP Sekarang", callback_data: "lr:bsjp" }],
         [{ text: "⚡ Scan Live Awal Sesi / Momentum", callback_data: "lr:opening" }],
         [{ text: "🟢 Scan Live Open = Low Sekarang", callback_data: "lr:open_low" }],
@@ -697,8 +697,9 @@ function buildLiveMenuView() {
   };
 }
 
-function evaluateWatchlistStock(stock, priceCode) {
-  if (!stock || stock.liq !== true) return null;
+function evaluateWatchlistStock(stock, priceCode, liqOnly = false) {
+  if (!stock) return null;
+  if (liqOnly && stock.liq !== true) return null;
   const c = Number(stock.c || 0);
   const o = Number(stock.o || 0);
   const h = Number(stock.h || 0);
@@ -739,12 +740,14 @@ function evaluateWatchlistStock(stock, priceCode) {
   };
 }
 
-function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
+function buildWatchlistView(snapshot, priceRaw, page, isAlert = false, liqOnly = false) {
   const priceCode = normalizePriceCode(priceRaw);
+  const liqChar = liqOnly ? "1" : "0";
+  const toggleLiqChar = liqOnly ? "0" : "1";
   const list = [];
   for (const s of snapshot.stocks || []) {
     try {
-      const ev = evaluateWatchlistStock(s, priceCode);
+      const ev = evaluateWatchlistStock(s, priceCode, liqOnly);
       if (ev) list.push(ev);
     } catch {}
   }
@@ -756,19 +759,27 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
   const start = safePage * PAGE_SIZE;
   const pageItems = list.slice(start, start + PAGE_SIZE);
   const currency = snapshot.currency || "Rp";
+  const scopeCount = liqOnly ? snapshot.liquid_count : snapshot.valid_count;
+  const scopeDesc = liqOnly
+    ? `Saham likuid (${scopeCount})`
+    : `Semua saham IDX (${scopeCount} dipindai)`;
 
   const lines = [
     "📋 <b>WATCHLIST PANTAU PAGI IDX</b>",
     `📅 Basis data penutupan: <b>${escapeHtml(formatDateId(snapshot.as_of_date))}</b>`,
-    `<i>Saham likuid (${snapshot.liquid_count}) tutup kuat dekat High + momentum/volume untuk dipantau 09:00–09:25 WIB.</i>`,
+    `<i>${scopeDesc} tutup kuat dekat High + momentum/volume untuk dipantau 09:00–09:25 WIB.</i>`,
   ];
   if (!isAlert) {
-    lines.push(`Harga: <b>${escapeHtml(formatPriceFilterLabel("idx", priceCode))}</b>`);
+    lines.push(
+      `Harga: <b>${escapeHtml(formatPriceFilterLabel("idx", priceCode))}</b> | Cakupan: <b>${liqOnly ? "Likuid saja" : "Semua saham"}</b>`
+    );
   }
   lines.push("");
 
   if (total === 0) {
-    lines.push("ℹ️ Tidak ada saham likuid yang memenuhi kriteria watchlist pantau pagi pada filter ini.");
+    lines.push(
+      `ℹ️ Tidak ada ${liqOnly ? "saham likuid" : "saham IDX"} yang memenuhi kriteria watchlist pantau pagi pada filter ini.`
+    );
     lines.push("💡 Gunakan <b>⚡ Scan Live Awal Sesi</b> setelah jam 09:20 WIB untuk pantau lonjakan pagi.");
   } else {
     lines.push(
@@ -782,6 +793,7 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
       const priceStr = formatPriceId(it.c, currency);
       const chStr = formatNumId(it.ch, 1);
       const vrStr = it.vrVal > 0 ? `${formatNumId(it.vrVal, 1)}x` : "-";
+      const liqTag = it.liq ? "" : " 🔸";
       const badges = [];
       if (it.isOl) badges.push("🟢 Open=Low");
       if (it.isBo20) badges.push("🔥 Breakout 20h");
@@ -789,11 +801,14 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
         it.fromHighPct <= 0.05 ? "Di High" : `Dekat High (-${formatNumId(it.fromHighPct, 1)}%)`
       );
       lines.push(
-        `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${priceStr} (+${chStr}%)\n` +
+        `${rank}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${priceStr} (+${chStr}%)${liqTag}\n` +
           `   Vol: ${vrStr} • ${badges.join(" | ")}`
       );
     });
     lines.push("");
+    if (!liqOnly) {
+      lines.push("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi (hati-hati bid/offer tipis).</i>");
+    }
     lines.push("<i>Cek bid/offer real-time di Stockbit jam 08:50–09:25 WIB sebelum masuk/jual BSJP.</i>");
   }
   lines.push("<i>Bukan saran investasi.</i>");
@@ -805,7 +820,7 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
         text: `🔍 ${it.s}`,
         callback_data: isAlert
           ? `d:idx:${it.s}:hub`
-          : `d:idx:${it.s}:wl:${priceCode}:${safePage}`,
+          : `d:idx:${it.s}:wl:${priceCode}:${liqChar}:${safePage}`,
       }))
     );
   }
@@ -813,10 +828,16 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
   if (!isAlert && totalPages > 1) {
     const nav = [];
     if (safePage > 0) {
-      nav.push({ text: "⬅️ Sebelumnya", callback_data: `wl:idx:${priceCode}:${safePage - 1}` });
+      nav.push({
+        text: "⬅️ Sebelumnya",
+        callback_data: `wl:idx:${priceCode}:${liqChar}:${safePage - 1}`,
+      });
     }
     if (safePage + 1 < totalPages) {
-      nav.push({ text: "Lihat selanjutnya ➡️", callback_data: `wl:idx:${priceCode}:${safePage + 1}` });
+      nav.push({
+        text: "Lihat selanjutnya ➡️",
+        callback_data: `wl:idx:${priceCode}:${liqChar}:${safePage + 1}`,
+      });
     }
     if (nav.length > 0) kb.push(nav);
   }
@@ -825,14 +846,17 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false) {
     const nextP = nextPriceCode(priceCode);
     kb.push([
       {
-        text: `💰 Harga: ${formatPriceFilterLabel("idx", priceCode)}`,
-        callback_data: `wl:idx:${nextP}:0`,
+        text: liqOnly ? "💧 Likuid saja (ubah)" : "🌐 Semua saham (ubah)",
+        callback_data: `wl:idx:${priceCode}:${toggleLiqChar}:0`,
       },
-      { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+      {
+        text: `💰 Harga: ${formatPriceFilterLabel("idx", priceCode)}`,
+        callback_data: `wl:idx:${nextP}:${liqChar}:0`,
+      },
     ]);
     kb.push([
+      { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
       { text: "⬅️ Gaya Trading", callback_data: "hub:idx" },
-      { text: "🏠 Menu Utama", callback_data: "home" },
     ]);
   } else {
     kb.push([
@@ -2140,17 +2164,20 @@ export default {
         return new Response("OK");
       }
 
-      // Watchlist Pantau Pagi (Instan dr snapshot): wl:idx:<priceCode>:<page>
+      // Watchlist Pantau Pagi (Instan dr snapshot):
+      // - wl:idx:<priceCode>:<liqFlag>:<page> (atau format lama wl:idx:<priceCode>:<page>)
       if (action === "wl") {
         const priceCode = normalizePriceCode(parts[2]);
-        const page = Number(parts[3] || 0);
+        const hasLiqPart = parts.length >= 5;
+        const liqOnly = hasLiqPart ? parts[3] === "1" : false;
+        const page = Number(hasLiqPart ? parts[4] || 0 : parts[3] || 0);
         await tgApi(env, "answerCallbackQuery", {
           callback_query_id: cq.id,
           text: "⚡ Menyusun Watchlist Pagi...",
         });
         try {
           const snapshot = await fetchSnapshot(env, "idx");
-          const view = buildWatchlistView(snapshot, priceCode, page, false);
+          const view = buildWatchlistView(snapshot, priceCode, page, false, liqOnly);
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
@@ -2194,8 +2221,8 @@ export default {
             message_id: messageId,
             text:
               `⏳ <b>${modeTitles[liveMode]} sedang berjalan...</b>\n\n` +
-              `Bot sedang mengunduh harga intraday ~110 saham likuid IDX secara live.\n` +
-              `Hasil akan langsung masuk ke chat ini dalam ±20–40 detik.`,
+              `Bot sedang mengunduh harga intraday semua saham IDX (~860 saham) secara live.\n` +
+              `Hasil akan langsung masuk ke chat ini dalam ±45–75 detik.`,
             parse_mode: "HTML",
             reply_markup: {
               inline_keyboard: [
@@ -2395,7 +2422,10 @@ export default {
         if (kind === "hub") {
           backCallback = `hub:${market}`;
         } else if (kind === "wl") {
-          backCallback = `wl:${market}:${parts[4] || "0"}:${parts[5] || "0"}`;
+          backCallback =
+            parts.length >= 7
+              ? `wl:${market}:${parts[4] || "0"}:${parts[5] || "0"}:${parts[6] || "0"}`
+              : `wl:${market}:${parts[4] || "0"}:0:${parts[5] || "0"}`;
         } else if (kind === "pr") {
           backCallback = `pr:${market}:${parts[4]}:${parts[5]}:${parts[6]}:${parts[7]}`;
         } else if (kind === "pb") {

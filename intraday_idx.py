@@ -55,15 +55,17 @@ def _is_open_low(open_p: float | None, low_p: float | None, close_p: float | Non
     return abs(open_p - low_p) <= max(1e-6, open_p * 0.0005) and close_p >= open_p
 
 
-def _load_liquid_snapshot(snapshot_path: str) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def _load_snapshot_stocks(
+    snapshot_path: str, liquid_only: bool = False
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, dict[str, Any]]]:
     path = Path(snapshot_path)
     if not path.exists():
         raise FileNotFoundError(f"Snapshot IDX tidak ditemukan: {snapshot_path}")
     snapshot = json.loads(path.read_text(encoding="utf-8"))
     stocks = snapshot.get("stocks") or []
-    liquid_stocks = [s for s in stocks if s.get("liq") is True]
-    snap_by_ticker = {str(s["t"]): s for s in liquid_stocks if s.get("t")}
-    return snapshot, liquid_stocks, snap_by_ticker
+    selected = [s for s in stocks if s.get("liq") is True] if liquid_only else list(stocks)
+    snap_by_ticker = {str(s["t"]): s for s in selected if s.get("t")}
+    return snapshot, selected, snap_by_ticker
 
 
 def _build_detail_keyboard(items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -127,7 +129,7 @@ def _fetch_live_clock_wib() -> tuple[str | None, str | None]:
     return latest_dt.strftime("%H:%M WIB"), latest_dt.strftime("%Y-%m-%d")
 
 
-def _download_intraday_daily(tickers: list[str], chunk_size: int = 60) -> dict[str, pd.DataFrame]:
+def _download_intraday_daily(tickers: list[str], chunk_size: int = 100) -> dict[str, pd.DataFrame]:
     """Mengunduh bar harian 5 hari terakhir (termasuk bar intraday berjalan) tanpa auto_adjust."""
     result: dict[str, pd.DataFrame] = {}
     for start in range(0, len(tickers), chunk_size):
@@ -155,10 +157,10 @@ def _download_intraday_daily(tickers: list[str], chunk_size: int = 60) -> dict[s
     return result
 
 
-def evaluate_watchlist(liquid_stocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def evaluate_watchlist(stocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Menyaring kandidat Watchlist Pantau Pagi dari data penutupan terakhir di snapshot."""
     passed: list[dict[str, Any]] = []
-    for s in liquid_stocks:
+    for s in stocks:
         try:
             c = float(s.get("c") or 0)
             o = float(s.get("o") or 0)
@@ -209,17 +211,28 @@ def evaluate_watchlist(liquid_stocks: list[dict[str, Any]]) -> list[dict[str, An
     return passed
 
 
-def format_watchlist_message(snapshot: dict[str, Any], items: list[dict[str, Any]], total_liquid: int) -> str:
+def format_watchlist_message(
+    snapshot: dict[str, Any],
+    items: list[dict[str, Any]],
+    scanned_count: int,
+    liquid_only: bool = False,
+) -> str:
     as_of = str(snapshot.get("as_of_date") or "")
     top = items[:10]
+    scope_desc = (
+        f"Saham likuid ({scanned_count})"
+        if liquid_only
+        else f"Semua saham IDX ({scanned_count} dipindai)"
+    )
     lines = [
         "📋 <b>WATCHLIST PANTAU PAGI IDX</b>",
         f"📅 Basis data penutupan: <b>{html.escape(format_date_id(as_of))}</b>",
-        f"<i>Saham likuid ({total_liquid}) tutup kuat dekat High + momentum/volume untuk dipantau 09:00–09:25 WIB.</i>",
+        f"<i>{scope_desc} tutup kuat dekat High + momentum/volume untuk dipantau 09:00–09:25 WIB.</i>",
         "",
     ]
     if not top:
-        lines.append("ℹ️ Tidak ada saham likuid yang memenuhi kriteria watchlist pantau pagi hari ini.")
+        scope_noun = "saham likuid" if liquid_only else "saham IDX"
+        lines.append(f"ℹ️ Tidak ada {scope_noun} yang memenuhi kriteria watchlist pantau pagi hari ini.")
         lines.append("💡 Gunakan <b>⚡ Scan Live Awal Sesi</b> setelah jam 09:20 WIB untuk pantau lonjakan pagi.")
     else:
         lines.append(f"🟢 <b>LOLOS: {len(items)} saham</b> (tampilkan {len(top)} skor tertinggi)")
@@ -229,6 +242,7 @@ def format_watchlist_message(snapshot: dict[str, Any], items: list[dict[str, Any
             price_str = format_price_id(float(it["c"]), "Rp")
             ch_str = format_num_id(float(it["ch"]), 1)
             vr_str = f"{format_num_id(float(it['vr_val']), 1)}x" if it["vr_val"] > 0 else "-"
+            liq_tag = "" if it.get("liq") else " 🔸"
             badges = []
             if it["is_ol"]:
                 badges.append("🟢 Open=Low")
@@ -238,21 +252,23 @@ def format_watchlist_message(snapshot: dict[str, Any], items: list[dict[str, Any
                 "Di High" if it["from_high_pct"] <= 0.05 else f"Dekat High (-{format_num_id(it['from_high_pct'], 1)}%)"
             )
             lines.append(
-                f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} (+{ch_str}%)\n"
+                f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} (+{ch_str}%){liq_tag}\n"
                 f"   Vol: {vr_str} • {' | '.join(badges)}"
             )
         lines.append("")
+        if not liquid_only:
+            lines.append("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi (hati-hati bid/offer tipis).</i>")
         lines.append("<i>Cek bid/offer real-time di Stockbit jam 08:50–09:25 WIB sebelum masuk/jual BSJP.</i>")
     lines.append("<i>Bukan saran investasi.</i>")
     return "\n".join(lines)
 
 
 def _collect_live_metrics(
-    liquid_tickers: list[str],
+    tickers: list[str],
     snap_by_ticker: dict[str, dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]], int]:
-    """Unduh bar harian 5d terbaru dan hitung metrik intraday untuk ticker likuid."""
-    raw_map = _download_intraday_daily(liquid_tickers, chunk_size=60)
+    """Unduh bar harian 5d terbaru dan hitung metrik intraday untuk seluruh saham IDX terpilih."""
+    raw_map = _download_intraday_daily(tickers, chunk_size=100)
     if not raw_map:
         raise RuntimeError("Gagal mengunduh data intraday dari Yahoo Finance.")
 
@@ -328,6 +344,7 @@ def _collect_live_metrics(
                     "vol_ratio": vol_ratio,
                     "vol_pct_daily": vol_pct_daily,
                     "is_bo20": is_bo20,
+                    "liq": bool(snap.get("liq")),
                 }
             )
         except Exception:
@@ -353,7 +370,7 @@ def evaluate_live_mode(mode: str, metrics: list[dict[str, Any]]) -> list[dict[st
         m200 = m["m200"]
 
         if mode == "opening":
-            if val < 500_000_000:
+            if m["v"] <= 0:
                 continue
             if not (1.5 <= chg_pct <= 18.0):
                 continue
@@ -371,7 +388,7 @@ def evaluate_live_mode(mode: str, metrics: list[dict[str, Any]]) -> list[dict[st
             passed.append({**m, "score": round(score, 2)})
 
         elif mode == "bsjp":
-            if val < 5_000_000_000:
+            if m["v"] <= 0:
                 continue
             if not (2.0 <= chg_pct <= 15.0):
                 continue
@@ -391,7 +408,7 @@ def evaluate_live_mode(mode: str, metrics: list[dict[str, Any]]) -> list[dict[st
             passed.append({**m, "score": round(score, 2)})
 
         elif mode == "open_low":
-            if not is_ol or val < 500_000_000 or m["v"] <= 0:
+            if not is_ol or m["v"] <= 0 or not (price > open_p or chg_pct > 0):
                 continue
             score = (
                 min(vol_ratio, 5.0) * 20.0
@@ -412,27 +429,30 @@ def format_live_message(
     today_wib: str,
     clock_wib: str | None,
     scanned_count: int,
+    liquid_only: bool = False,
 ) -> str:
+    scope_noun = "saham likuid IDX" if liquid_only else "saham IDX"
     if mode == "opening":
         title = "⚡ ALERT AWAL SESI IDX"
         tip = "Cocok untuk memantau lanjutan sesi pagi (09:20–10:30 WIB). Cek bid/offer real-time di Stockbit."
-        empty_tip = "💡 Belum ada saham likuid yang memenuhi syarat lonjakan volume/Open=Low di awal sesi."
+        empty_tip = f"💡 Belum ada {scope_noun} yang memenuhi syarat lonjakan volume/Open=Low di awal sesi."
         max_show = 10
     elif mode == "bsjp":
         title = "🌅 ALERT BSJP SORE IDX"
         tip = "Eksekusi sebelum pre-closing 15:50 WIB. Cek bid/offer real-time di Stockbit. Target cepat +2–5%, SL ketat -2–3%."
-        empty_tip = "💡 Belum ada saham likuid yang memenuhi syarat BSJP sore saat ini."
+        empty_tip = f"💡 Belum ada {scope_noun} yang memenuhi syarat BSJP sore saat ini."
         max_show = 10
     else:
         title = "🟢 SCAN LIVE OPEN = LOW IDX"
         tip = "Selama harga bertahan di atas Open, momentum beli masih terjaga. Jika jebol di bawah Open, disiplin batas rugi."
-        empty_tip = "💡 Tidak ada saham likuid yang sedang bertahan Open = Low saat ini."
+        empty_tip = f"💡 Tidak ada {scope_noun} yang sedang bertahan Open = Low & menguat saat ini."
         max_show = 12
 
     time_txt = f"s/d {clock_wib}" if clock_wib else format_date_id(latest_bar_date)
+    scanned_txt = f"{scanned_count} likuid" if liquid_only else f"Semua saham IDX ({scanned_count} dipindai)"
     lines = [
         f"<b>{title}</b>",
-        f"🕒 Data intraday <b>{html.escape(time_txt)}</b> (jeda ±10–15 mnt) • Dipindai: {scanned_count} likuid",
+        f"🕒 Data intraday <b>{html.escape(time_txt)}</b> (jeda ±10–15 mnt) • {scanned_txt}",
     ]
     if latest_bar_date != today_wib:
         lines.append(
@@ -442,7 +462,7 @@ def format_live_message(
 
     top = items[:max_show]
     if not top:
-        lines.append(f"ℹ️ Tidak ada saham likuid IDX yang memenuhi kriteria {mode.upper()} saat ini.")
+        lines.append(f"ℹ️ Tidak ada {scope_noun} yang memenuhi kriteria {mode.upper()} saat ini.")
         lines.append(empty_tip)
     else:
         lines.append(f"🟢 <b>LOLOS: {len(items)} saham</b> (tampilkan {len(top)} skor tertinggi)")
@@ -452,6 +472,7 @@ def format_live_message(
             price_str = format_price_id(float(it["c"]), "Rp")
             chg_sign = "+" if it["chg_pct"] >= 0 else ""
             chg_str = f"{chg_sign}{format_num_id(it['chg_pct'], 1)}%"
+            liq_tag = "" if it.get("liq") else " 🔸"
             high_tag = (
                 "Di High (0%)"
                 if it["from_high_pct"] <= 0.05
@@ -465,9 +486,9 @@ def format_live_message(
                     if it["vol_ratio"] > 0
                     else "-"
                 )
-                extra = f"🔥 Breakout 20h • " if it["is_bo20"] else ""
+                extra = "🔥 Breakout 20h • " if it["is_bo20"] else ""
                 lines.append(
-                    f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} ({chg_str})\n"
+                    f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} ({chg_str}){liq_tag}\n"
                     f"   Open=Low {open_str} • Vol: {vol_txt} • {extra}{high_tag}"
                 )
             else:
@@ -491,11 +512,13 @@ def format_live_message(
                 )
                 meta_parts = [p for p in (vol_txt, ma_tag) if p]
                 lines.append(
-                    f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} ({chg_str})\n"
+                    f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} ({chg_str}){liq_tag}\n"
                     f"   {gap_str} • {ol_or_high} • {' | '.join(meta_parts)}"
                 )
 
         lines.append("")
+        if not liquid_only:
+            lines.append("<i>🔸 = transaksi harian di bawah batas likuiditas tinggi (hati-hati bid/offer tipis).</i>")
         lines.append(f"<i>{html.escape(tip)}</i>")
 
     lines.append("<i>Bukan saran investasi.</i>")
@@ -517,6 +540,7 @@ def main() -> None:
         default="manual",
     )
     parser.add_argument("--snapshot", default="cache/snapshot_idx.json")
+    parser.add_argument("--liquid-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -524,17 +548,23 @@ def main() -> None:
     if not snapshot_path.is_absolute():
         snapshot_path = (Path(__file__).resolve().parent / snapshot_path).resolve()
 
-    snapshot, liquid_stocks, snap_by_ticker = _load_liquid_snapshot(str(snapshot_path))
-    liquid_tickers = [str(s["t"]) for s in liquid_stocks if s.get("t")]
+    snapshot, selected_stocks, snap_by_ticker = _load_snapshot_stocks(
+        str(snapshot_path), liquid_only=args.liquid_only
+    )
+    selected_tickers = [str(s["t"]) for s in selected_stocks if s.get("t")]
 
     if args.mode == "watchlist":
-        items = evaluate_watchlist(liquid_stocks)
-        text = format_watchlist_message(snapshot, items, len(liquid_stocks))
+        items = evaluate_watchlist(selected_stocks)
+        text = format_watchlist_message(
+            snapshot, items, len(selected_stocks), liquid_only=args.liquid_only
+        )
         reply_markup = _build_detail_keyboard(items)
     else:
         today_wib = _now_wib().strftime("%Y-%m-%d")
         clock_wib, _ = _fetch_live_clock_wib()
-        latest_bar_date, metrics, scanned_count = _collect_live_metrics(liquid_tickers, snap_by_ticker)
+        latest_bar_date, metrics, scanned_count = _collect_live_metrics(
+            selected_tickers, snap_by_ticker
+        )
 
         if args.trigger_source == "auto" and latest_bar_date != today_wib:
             print(
@@ -551,6 +581,7 @@ def main() -> None:
             today_wib=today_wib,
             clock_wib=clock_wib,
             scanned_count=scanned_count,
+            liquid_only=args.liquid_only,
         )
         reply_markup = _build_detail_keyboard(items)
 
