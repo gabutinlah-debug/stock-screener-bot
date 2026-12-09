@@ -66,6 +66,7 @@ def run_market_screener(
     active_signals: dict[str, dict[str, Any]],
     closed_records: list[dict[str, Any]],
     dry_run: bool = False,
+    min_price: float = 0.0,
     max_price: float = 0.0,
     from_cache: bool = False,
     liquidity_only_override: bool | None = None,
@@ -242,7 +243,9 @@ def run_market_screener(
                 continue
 
             last_close = float(closes_clean.iloc[-1])
-            if max_price > 0 and last_close >= max_price:
+            if min_price > 0 and last_close <= min_price:
+                continue
+            if max_price > 0 and last_close > max_price:
                 continue
 
             triggered, triggered_names, details = evaluate_entry(
@@ -340,6 +343,7 @@ def run_market_screener(
         failed_tickers=failed_tickers,
         scanned_count=len(universe),
         liquid_count=liquid_count,
+        min_price=min_price,
         max_price=max_price,
         many_signals_threshold=many_signals_threshold,
     )
@@ -405,10 +409,16 @@ def main() -> None:
         help="Hanya tampilkan saham likuid (override config).",
     )
     parser.add_argument(
+        "--min-price",
+        type=float,
+        default=0.0,
+        help="Filter harga Close di atas batas ini (misal 100, 500).",
+    )
+    parser.add_argument(
         "--max-price",
         type=float,
         default=0.0,
-        help="Filter harga Close di bawah batas ini (0 = semua harga).",
+        help="Filter harga Close maksimal sampai batas ini (0 = semua harga).",
     )
     parser.add_argument(
         "--from-cache",
@@ -467,6 +477,7 @@ def main() -> None:
             active_signals=active_signals,
             closed_records=closed_records,
             dry_run=args.dry_run,
+            min_price=float(args.min_price or 0.0),
             max_price=float(args.max_price or 0.0),
             from_cache=args.from_cache,
             liquidity_only_override=True if args.liquidity_only else None,

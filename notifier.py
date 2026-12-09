@@ -145,14 +145,20 @@ def format_screener_report(
     failed_tickers: list[str],
     scanned_count: int,
     liquid_count: int,
+    min_price: float = 0.0,
     max_price: float = 0.0,
     many_signals_threshold: int = 15,
     top_limit: int = 10,
 ) -> str:
     """Menyusun laporan Telegram ringkas gaya Indonesia (HTML + link TradingView)."""
-    price_label = (
-        f"&lt; {format_price_id(max_price, currency)}" if max_price > 0 else "Semua harga"
-    )
+    if min_price > 0 and max_price > 0:
+        price_label = f"{format_price_id(min_price, currency)}–{format_short_price(max_price, currency)}"
+    elif max_price > 0:
+        price_label = f"{format_price_id(0, currency)}–{format_short_price(max_price, currency)}"
+    elif min_price > 0:
+        price_label = f"&gt; {format_price_id(min_price, currency)}"
+    else:
+        price_label = "Semua harga"
     ind_text = html.escape(", ".join(enabled_indicators) if enabled_indicators else "-")
     date_header = format_date_id(run_date)
 
