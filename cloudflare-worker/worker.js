@@ -2448,7 +2448,7 @@ export default {
 
     const cron = String(event?.cron || "").trim();
     try {
-      if (cron === "15 1 * * 1-5") {
+      if (cron.startsWith("15 1 ")) {
         // 08:15 WIB Senin-Jumat: Watchlist Pantau Pagi instan dr snapshot_idx.json
         const snapshot = await fetchSnapshot(env, "idx");
         const view = buildWatchlistView(snapshot, "0", 0, true);
@@ -2459,10 +2459,10 @@ export default {
           disable_web_page_preview: true,
           reply_markup: view.reply_markup,
         });
-      } else if (cron === "20 2 * * 1-5") {
+      } else if (cron.startsWith("20 2 ")) {
         // 09:20 WIB Senin-Jumat: Alert Awal Sesi IDX
         await triggerIntradayWorkflow(env, "opening", "auto");
-      } else if (cron === "20 8 * * 1-5") {
+      } else if (cron.startsWith("20 8 ")) {
         // 15:20 WIB Senin-Jumat: Alert BSJP Sore IDX
         await triggerIntradayWorkflow(env, "bsjp", "auto");
       }
