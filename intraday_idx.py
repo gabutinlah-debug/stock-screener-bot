@@ -72,7 +72,77 @@ def _load_snapshot_stocks(
     return snapshot, selected, snap_by_ticker
 
 
-def _build_detail_keyboard(items: list[dict[str, Any]], mode: str = "watchlist") -> dict[str, Any]:
+BSJP_VAL_MIN = {
+    "0": (0, "Semua"),
+    "1": (500_000_000, "≥ Rp 500 Jt"),
+    "2": (1_000_000_000, "≥ Rp 1 M"),
+    "3": (10_000_000_000, "≥ Rp 10 M"),
+}
+
+BSJP_PRICE_LABELS = {
+    "0": "Semua",
+    "1": "Rp 0–100",
+    "2": "Rp 100–500",
+    "3": "Rp 500–1.000",
+}
+
+
+def parse_bsjp_opts(raw: str = "11110:1:0") -> dict[str, Any]:
+    """Parse string opsi BSJP '<5bits>:<valCode>:<priceCode>'."""
+    parts = [p.strip() for p in str(raw or "11110:1:0").split(":")]
+    raw_bits = parts[0] if len(parts) > 0 and parts[0] else "11110"
+    bits = "".join(ch if ch in ("0", "1") else "1" for ch in raw_bits).ljust(5, "0")[:5]
+    val_code = parts[1] if len(parts) > 1 and parts[1] in BSJP_VAL_MIN else "1"
+    price_code = parts[2] if len(parts) > 2 and parts[2] in BSJP_PRICE_LABELS else "0"
+    min_val, val_label = BSJP_VAL_MIN[val_code]
+    return {
+        "raw": f"{bits}:{val_code}:{price_code}",
+        "bits": bits,
+        "vol_req": bits[0] == "1",
+        "no_fca": bits[1] == "1",
+        "fresh_move": bits[2] == "1",
+        "near_high_ma": bits[3] == "1",
+        "req_ol": bits[4] == "1",
+        "val_code": val_code,
+        "min_val": min_val,
+        "val_label": val_label,
+        "price_code": price_code,
+        "price_label": BSJP_PRICE_LABELS[price_code],
+    }
+
+
+def _matches_price_range(price: float, price_code: str) -> bool:
+    if price_code == "1":
+        return 0 < price <= 100.0
+    if price_code == "2":
+        return 100.0 < price <= 500.0
+    if price_code == "3":
+        return 500.0 < price <= 1000.0
+    return True
+
+
+def _format_bsjp_summary(opts: dict[str, Any]) -> str:
+    parts: list[str] = []
+    if opts["vol_req"]:
+        parts.append("Vol ≥1,3x")
+    parts.append(f"Transaksi {opts['val_label']}")
+    if opts["no_fca"]:
+        parts.append("≥Rp 51")
+    if opts["fresh_move"]:
+        parts.append("+1–10%/Fresh")
+    if opts["near_high_ma"]:
+        parts.append("Dekat High/MA")
+    if opts["req_ol"]:
+        parts.append("Open=Low")
+    parts.append(f"Harga: {opts['price_label']}")
+    return " • ".join(parts)
+
+
+def _build_detail_keyboard(
+    items: list[dict[str, Any]],
+    mode: str = "watchlist",
+    bsjp_opts_str: str = "11110:1:0",
+) -> dict[str, Any]:
     rows: list[list[dict[str, str]]] = []
     cb_suffix = "wl:0:0:0" if mode == "watchlist" else f"lv:{mode}"
     codes = [str(it["s"]) for it in items[:10]]
@@ -82,6 +152,10 @@ def _build_detail_keyboard(items: list[dict[str, Any]], mode: str = "watchlist")
                 {"text": f"🔍 {code}", "callback_data": f"d:idx:{code}:{cb_suffix}"}
                 for code in codes[i : i + 5]
             ]
+        )
+    if mode == "bsjp":
+        rows.append(
+            [{"text": "⚙️ Ubah Filter BSJP", "callback_data": f"bsjp:{bsjp_opts_str}"}]
         )
     rows.append(
         [
@@ -376,6 +450,20 @@ def _collect_live_metrics(
             m20 = float(snap.get("m20") or 0.0)
             m200 = float(snap.get("m200") or 0.0)
             hi20 = float(snap.get("hi20") or 0.0)
+            rsi_val = float(snap["rsi"]) if snap.get("rsi") is not None else None
+            dip_val = float(snap["dip"]) if snap.get("dip") is not None else None
+            dim_val = float(snap["dim"]) if snap.get("dim") is not None else None
+            snap_date = str(snap.get("d") or "")
+            snap_us = int(snap.get("us") or 0)
+
+            if chg_pct <= 0:
+                effective_up_streak = 0
+            elif snap_date and snap_date < bar_date:
+                effective_up_streak = snap_us + 1
+            else:
+                effective_up_streak = max(1, snap_us)
+
+            is_dip_gt_dim = bool(dip_val is not None and dim_val is not None and dip_val > dim_val)
 
             vol_ratio = (vol / v20) if v20 > 0 else 0.0
             vol_pct_daily = vol_ratio * 100.0
@@ -400,6 +488,9 @@ def _collect_live_metrics(
                     "m20": m20,
                     "m200": m200,
                     "hi20": hi20,
+                    "rsi": rsi_val,
+                    "effective_up_streak": effective_up_streak,
+                    "is_dip_gt_dim": is_dip_gt_dim,
                     "vol_ratio": vol_ratio,
                     "vol_pct_daily": vol_pct_daily,
                     "is_bo20": is_bo20,
@@ -412,7 +503,12 @@ def _collect_live_metrics(
     return latest_bar_date, metrics, len(raw_map)
 
 
-def evaluate_live_mode(mode: str, metrics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def evaluate_live_mode(
+    mode: str,
+    metrics: list[dict[str, Any]],
+    bsjp_opts: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    opts = bsjp_opts or parse_bsjp_opts()
     passed: list[dict[str, Any]] = []
     for m in metrics:
         price = m["c"]
@@ -447,21 +543,37 @@ def evaluate_live_mode(mode: str, metrics: list[dict[str, Any]]) -> list[dict[st
             passed.append({**m, "score": round(score, 2)})
 
         elif mode == "bsjp":
-            if m["v"] <= 0:
+            if m["v"] <= 0 or open_p <= 0 or price < open_p or chg_pct <= 0:
                 continue
-            if not (2.0 <= chg_pct <= 15.0):
+            if val < opts["min_val"]:
                 continue
-            if open_p <= 0 or price < open_p or from_high_pct > 2.0:
+            if not _matches_price_range(price, opts["price_code"]):
                 continue
-            if not ((m5 <= 0 or price > m5) and (m20 <= 0 or price > m20)):
+            if opts["vol_req"] and vol_ratio < 1.3:
                 continue
-            if not (vol_ratio >= 1.2 or is_ol or is_bo20):
+            if opts["no_fca"] and price < 51.0:
                 continue
+            if opts["fresh_move"]:
+                if not (1.0 <= chg_pct <= 10.0):
+                    continue
+                if m.get("effective_up_streak", 0) > 2:
+                    continue
+                if m.get("rsi") is not None and float(m["rsi"]) >= 75.0:
+                    continue
+            if opts["near_high_ma"]:
+                if from_high_pct > 1.5:
+                    continue
+                if not ((m5 <= 0 or price > m5) and (m20 <= 0 or price > m20)):
+                    continue
+            if opts["req_ol"] and not is_ol:
+                continue
+
             score = (
-                (35.0 if is_ol else 0.0)
+                (30.0 if is_ol else 0.0)
+                + (20.0 if is_bo20 else 0.0)
+                + (12.0 if m.get("is_dip_gt_dim") else 0.0)
                 + max(0.0, 2.0 - from_high_pct) * 12.0
-                + min(vol_ratio, 4.0) * 14.0
-                + (15.0 if is_bo20 else 0.0)
+                + min(vol_ratio, 5.0) * 12.0
                 + (10.0 if (m200 > 0 and price > m200) else 0.0)
             )
             passed.append({**m, "score": round(score, 2)})
@@ -489,7 +601,9 @@ def format_live_message(
     clock_wib: str | None,
     scanned_count: int,
     liquid_only: bool = False,
+    bsjp_opts: dict[str, Any] | None = None,
 ) -> str:
+    opts = bsjp_opts or parse_bsjp_opts()
     scope_noun = "saham likuid IDX" if liquid_only else "saham IDX"
     if mode == "opening":
         title = "⚡ ALERT AWAL SESI IDX"
@@ -499,7 +613,7 @@ def format_live_message(
     elif mode == "bsjp":
         title = "🌅 ALERT BSJP SORE IDX"
         tip = "Eksekusi sebelum pre-closing 15:50 WIB. Cek bid/offer real-time di Stockbit. Target cepat +2–5%, SL ketat -2–3%."
-        empty_tip = f"💡 Belum ada {scope_noun} yang memenuhi syarat BSJP sore saat ini."
+        empty_tip = f"💡 Belum ada {scope_noun} yang memenuhi filter BSJP ini. Tekan Ubah Filter BSJP untuk melonggarkan kriteria."
         max_show = 10
     else:
         title = "🟢 SCAN LIVE OPEN = LOW IDX"
@@ -513,6 +627,8 @@ def format_live_message(
         f"<b>{title}</b>",
         f"🕒 Data intraday <b>{html.escape(time_txt)}</b> (jeda ±10–15 mnt) • {scanned_txt}",
     ]
+    if mode == "bsjp":
+        lines.append(f"⚙️ Filter: <i>{html.escape(_format_bsjp_summary(opts))}</i>")
     if latest_bar_date != today_wib:
         lines.append(
             f"ℹ️ <i>Pasar IDX sedang tutup — menampilkan sesi perdagangan terakhir ({html.escape(format_date_id(latest_bar_date))}).</i>"
@@ -569,7 +685,8 @@ def format_live_message(
                 ma_tag = "🔥 Breakout 20h" if it["is_bo20"] else (
                     "Di atas MA5/20" if (it["m5"] > 0 and it["c"] > it["m5"] and it["m20"] > 0 and it["c"] > it["m20"]) else ""
                 )
-                meta_parts = [p for p in (vol_txt, ma_tag) if p]
+                dmi_tag = "DI+&gt;DI-" if (mode == "bsjp" and it.get("is_dip_gt_dim")) else ""
+                meta_parts = [p for p in (vol_txt, ma_tag, dmi_tag) if p]
                 lines.append(
                     f"{idx}. <a href=\"{link}\"><b>{html.escape(code)}</b></a> | {price_str} ({chg_str}){liq_tag}\n"
                     f"   {gap_str} • {ol_or_high} • {' | '.join(meta_parts)}"
@@ -600,9 +717,11 @@ def main() -> None:
     )
     parser.add_argument("--snapshot", default="cache/snapshot_idx.json")
     parser.add_argument("--message-id", default="")
+    parser.add_argument("--bsjp-opts", default="11110:1:0")
     parser.add_argument("--liquid-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    bsjp_opts = parse_bsjp_opts(args.bsjp_opts)
 
     snapshot_path = Path(args.snapshot)
     if not snapshot_path.is_absolute():
@@ -633,7 +752,7 @@ def main() -> None:
             )
             return
 
-        items = evaluate_live_mode(args.mode, metrics)
+        items = evaluate_live_mode(args.mode, metrics, bsjp_opts=bsjp_opts)
         text = format_live_message(
             mode=args.mode,
             items=items,
@@ -642,8 +761,9 @@ def main() -> None:
             clock_wib=clock_wib,
             scanned_count=scanned_count,
             liquid_only=args.liquid_only,
+            bsjp_opts=bsjp_opts,
         )
-        reply_markup = _build_detail_keyboard(items, args.mode)
+        reply_markup = _build_detail_keyboard(items, args.mode, bsjp_opts_str=bsjp_opts["raw"])
 
     if args.dry_run:
         print(text)

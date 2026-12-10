@@ -689,7 +689,7 @@ function buildLiveMenuView() {
     reply_markup: {
       inline_keyboard: [
         [{ text: "📋 Watchlist Pantau Pagi (Instan)", callback_data: "wl:idx:0:0:0" }],
-        [{ text: "🌅 Scan Live BSJP Sekarang", callback_data: "lr:bsjp" }],
+        [{ text: "🌅 BSJP Custom (Scan Live)", callback_data: "bsjp:11110:1:0" }],
         [{ text: "⚡ Scan Live Awal Sesi / Momentum", callback_data: "lr:opening" }],
         [{ text: "🟢 Scan Live Open = Low Sekarang", callback_data: "lr:open_low" }],
         [
@@ -699,6 +699,104 @@ function buildLiveMenuView() {
       ],
     },
   };
+}
+
+const BSJP_KEYS = ["vol", "fca", "fresh", "high_ma", "ol"];
+const BSJP_LABELS = {
+  vol: "Vol ≥ 1,3x rata²",
+  fca: "Hindari FCA (≥ Rp 51)",
+  fresh: "Naik +1–10% & Belum Ketinggian",
+  high_ma: "Dekat High (≤1,5%) & > MA5/20",
+  ol: "Wajib Open = Low (opsional)",
+};
+const BSJP_VAL_CODES = ["0", "1", "2", "3"];
+const BSJP_VAL_LABELS = {
+  "0": "Semua",
+  "1": "≥ Rp 500 Jt",
+  "2": "≥ Rp 1 M",
+  "3": "≥ Rp 10 M",
+};
+
+function decodeBsjpOpts(bitsRaw, valRaw, priceRaw) {
+  const cleanBits = String(bitsRaw || "11110")
+    .replace(/[^01]/g, "")
+    .padEnd(5, "0")
+    .slice(0, 5);
+  const valCode = BSJP_VAL_CODES.includes(String(valRaw)) ? String(valRaw) : "1";
+  const priceCode = normalizePriceCode(priceRaw);
+  return {
+    bits: cleanBits,
+    valCode,
+    valLabel: BSJP_VAL_LABELS[valCode],
+    priceCode,
+    priceLabel: formatPriceFilterLabel("idx", priceCode),
+    optsStr: `${cleanBits}:${valCode}:${priceCode}`,
+  };
+}
+
+function nextBsjpValCode(cur) {
+  const idx = BSJP_VAL_CODES.indexOf(String(cur));
+  return BSJP_VAL_CODES[(idx + 1) % BSJP_VAL_CODES.length];
+}
+
+function formatBsjpActiveSummary(state) {
+  const parts = [];
+  if (state.bits[0] === "1") parts.push("Vol ≥ 1,3x");
+  parts.push(`Transaksi ${state.valLabel}`);
+  if (state.bits[1] === "1") parts.push("≥ Rp 51");
+  if (state.bits[2] === "1") parts.push("+1–10% & Fresh (naik ≤2h, RSI < 75)");
+  if (state.bits[3] === "1") parts.push("Dekat High ≤ 1,5% & > MA5/20");
+  if (state.bits[4] === "1") parts.push("Wajib Open = Low");
+  parts.push(`Harga: ${state.priceLabel}`);
+  return parts;
+}
+
+function buildBsjpMenuView(state) {
+  const summaryLines = formatBsjpActiveSummary(state)
+    .map((p) => `• ${escapeHtml(p)}`)
+    .join("\n");
+
+  const text =
+    "🌅 <b>BSJP Custom (Scan Live) — 🇮🇩 IDX</b>\n\n" +
+    "Atur filter BSJP sesuai keinginan lalu tekan <b>Jalankan Scan Live BSJP</b>:\n" +
+    `${summaryLines}\n\n` +
+    "<i>Bonus urutan teratas otomatis diberikan untuk saham <b>Open = Low</b>, <b>Breakout 20h</b>, &amp; <b>DI+ &gt; DI-</b>.</i>";
+
+  const rows = BSJP_KEYS.map((key, idx) => {
+    const checked = state.bits[idx] === "1" ? "✅" : "⬜";
+    const toggled = toggleBit(state.bits, idx);
+    return [
+      {
+        text: `${checked} ${BSJP_LABELS[key]}`,
+        callback_data: `bsjp:${toggled}:${state.valCode}:${state.priceCode}`,
+      },
+    ];
+  });
+
+  rows.push([
+    {
+      text: `💧 Transaksi: ${state.valLabel}`,
+      callback_data: `bsjp:${state.bits}:${nextBsjpValCode(state.valCode)}:${state.priceCode}`,
+    },
+    {
+      text: `💰 Harga: ${state.priceLabel}`,
+      callback_data: `bsjp:${state.bits}:${state.valCode}:${nextPriceCode(state.priceCode)}`,
+    },
+  ]);
+
+  rows.push([
+    {
+      text: "🚀 Jalankan Scan Live BSJP",
+      callback_data: `bsjpr:${state.bits}:${state.valCode}:${state.priceCode}`,
+    },
+  ]);
+
+  rows.push([
+    { text: "⬅️ Menu Live & BSJP", callback_data: "live:idx" },
+    { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
+
+  return { text, reply_markup: { inline_keyboard: rows } };
 }
 
 function evaluateWatchlistStock(stock, priceCode, liqOnly = false) {
@@ -872,7 +970,13 @@ function buildWatchlistView(snapshot, priceRaw, page, isAlert = false, liqOnly =
   return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
 }
 
-async function triggerIntradayWorkflow(env, mode, triggerSource = "manual", messageId = "") {
+async function triggerIntradayWorkflow(
+  env,
+  mode,
+  triggerSource = "manual",
+  messageId = "",
+  bsjpOpts = "11110:1:0"
+) {
   const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/intraday_idx.yml/dispatches`;
   const resp = await fetch(url, {
     method: "POST",
@@ -888,6 +992,7 @@ async function triggerIntradayWorkflow(env, mode, triggerSource = "manual", mess
         mode,
         trigger_source: triggerSource,
         message_id: messageId ? String(messageId) : "",
+        bsjp_opts: bsjpOpts || "11110:1:0",
       },
     }),
   });
@@ -2213,6 +2318,68 @@ export default {
             text: `❌ ${escapeHtml(String(err.message || err))}`,
             parse_mode: "HTML",
             reply_markup: { inline_keyboard: [[{ text: "🏠 Menu Utama", callback_data: "home" }]] },
+          });
+        }
+        return new Response("OK");
+      }
+
+      // Menu BSJP Custom: bsjp:<5bits>:<valCode>:<priceCode>
+      if (action === "bsjp") {
+        const state = decodeBsjpOpts(parts[1], parts[2], parts[3]);
+        const view = buildBsjpMenuView(state);
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "editMessageText", {
+          chat_id: chatId,
+          message_id: messageId,
+          text: view.text,
+          parse_mode: "HTML",
+          reply_markup: view.reply_markup,
+        });
+        return new Response("OK");
+      }
+
+      // Jalankan Scan Live BSJP Custom: bsjpr:<5bits>:<valCode>:<priceCode>
+      if (action === "bsjpr") {
+        const state = decodeBsjpOpts(parts[1], parts[2], parts[3]);
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "🚀 Memicu scan live BSJP...",
+        });
+        try {
+          await triggerIntradayWorkflow(env, "bsjp", "manual", messageId, state.optsStr);
+          const filterNote = formatBsjpActiveSummary(state).map(escapeHtml).join(" • ");
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text:
+              `⏳ <b>🌅 Scan Live BSJP sedang berjalan...</b>\n\n` +
+              `Filter: <i>${filterNote}</i>\n\n` +
+              `Bot sedang mengunduh harga intraday semua saham IDX (~860 saham) secara live.\n` +
+              `Pesan ini akan langsung berubah menjadi hasil scan dalam ±45–75 detik.`,
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: "⚙️ Ubah Filter BSJP", callback_data: `bsjp:${state.optsStr}` },
+                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                ],
+              ],
+            },
+          });
+        } catch (err) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            parse_mode: "HTML",
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: "⚙️ Ubah Filter BSJP", callback_data: `bsjp:${state.optsStr}` },
+                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                ],
+              ],
+            },
           });
         }
         return new Response("OK");

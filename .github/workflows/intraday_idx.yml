@@ -26,6 +26,11 @@ on:
         required: false
         default: ''
         type: string
+      bsjp_opts:
+        description: 'Filter custom BSJP (<5bits>:<valCode>:<priceCode>)'
+        required: false
+        default: '11110:1:0'
+        type: string
 
 permissions:
   contents: write
@@ -61,4 +66,5 @@ jobs:
           python intraday_idx.py \
             --mode "${{ inputs.mode }}" \
             --trigger-source "${{ inputs.trigger_source }}" \
-            --message-id "${{ inputs.message_id }}"
+            --message-id "${{ inputs.message_id }}" \
+            --bsjp-opts "${{ inputs.bsjp_opts || '11110:1:0' }}"
