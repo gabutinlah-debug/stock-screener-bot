@@ -810,5 +810,495 @@
     "reasons": [
       "Kembali ke SMA 21 (137.24)"
     ]
+  },
+  {
+    "ticker": "BKNG",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 148.69,
+    "exit_close": 155.42,
+    "return_pct": 4.53,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (152.15)"
+    ]
+  },
+  {
+    "ticker": "BXP",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 61.83,
+    "exit_close": 63.26,
+    "return_pct": 2.31,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (63.06)"
+    ]
+  },
+  {
+    "ticker": "CAT",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 563.69,
+    "exit_close": 574.87,
+    "return_pct": 1.98,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (569.79)"
+    ]
+  },
+  {
+    "ticker": "CDNS",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 290.14,
+    "exit_close": 311.87,
+    "return_pct": 7.49,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (307.59)"
+    ]
+  },
+  {
+    "ticker": "CMI",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 431.11,
+    "exit_close": 441.97,
+    "return_pct": 2.52,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (436.62)"
+    ]
+  },
+  {
+    "ticker": "COO",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 59.94,
+    "exit_close": 61.13,
+    "return_pct": 1.99,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (60.99)"
+    ]
+  },
+  {
+    "ticker": "CRH",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 93.65,
+    "exit_close": 95.81,
+    "return_pct": 2.31,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (94.06)"
+    ]
+  },
+  {
+    "ticker": "DE",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 652.69,
+    "exit_close": 663.88,
+    "return_pct": 1.71,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (653.68)"
+    ]
+  },
+  {
+    "ticker": "DHI",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 144.98,
+    "exit_close": 148.31,
+    "return_pct": 2.3,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (147.93)"
+    ]
+  },
+  {
+    "ticker": "DKNG",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 17.65,
+    "exit_close": 17.8,
+    "return_pct": 0.85,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (17.75)"
+    ]
+  },
+  {
+    "ticker": "DOV",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 206.36,
+    "exit_close": 207.62,
+    "return_pct": 0.61,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (206.41)"
+    ]
+  },
+  {
+    "ticker": "DVN",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 43.31,
+    "exit_close": 43.45,
+    "return_pct": 0.32,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (43.45)"
+    ]
+  },
+  {
+    "ticker": "EME",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 648.67,
+    "exit_close": 667.05,
+    "return_pct": 2.83,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (652.10)"
+    ]
+  },
+  {
+    "ticker": "EQIX",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 1007.85,
+    "exit_close": 1015.58,
+    "return_pct": 0.77,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,014.80)"
+    ]
+  },
+  {
+    "ticker": "FCX",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 52.54,
+    "exit_close": 53.89,
+    "return_pct": 2.57,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (53.30)"
+    ]
+  },
+  {
+    "ticker": "HUBB",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 433.18,
+    "exit_close": 442.48,
+    "return_pct": 2.15,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (433.41)"
+    ]
+  },
+  {
+    "ticker": "IFF",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 82.44,
+    "exit_close": 82.93,
+    "return_pct": 0.59,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (82.76)"
+    ]
+  },
+  {
+    "ticker": "LITE",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 552.29,
+    "exit_close": 582.62,
+    "return_pct": 5.49,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (558.64)"
+    ]
+  },
+  {
+    "ticker": "MCHP",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 58.6,
+    "exit_close": 60.91,
+    "return_pct": 3.94,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (60.32)"
+    ]
+  },
+  {
+    "ticker": "MNST",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 43.91,
+    "exit_close": 44.1,
+    "return_pct": 0.43,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (44.09)"
+    ]
+  },
+  {
+    "ticker": "MOS",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 20.81,
+    "exit_close": 21.07,
+    "return_pct": 1.25,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (20.82)"
+    ]
+  },
+  {
+    "ticker": "MRVL",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 146.71,
+    "exit_close": 153.88,
+    "return_pct": 4.89,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (147.90)"
+    ]
+  },
+  {
+    "ticker": "MU",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 678.12,
+    "exit_close": 739.08,
+    "return_pct": 8.99,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (706.31)"
+    ]
+  },
+  {
+    "ticker": "ODFL",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 174.49,
+    "exit_close": 177.14,
+    "return_pct": 1.52,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (174.93)"
+    ]
+  },
+  {
+    "ticker": "PHM",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 123.12,
+    "exit_close": 128.05,
+    "return_pct": 4.0,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (127.75)"
+    ]
+  },
+  {
+    "ticker": "PNR",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 69.32,
+    "exit_close": 70.53,
+    "return_pct": 1.75,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (69.91)"
+    ]
+  },
+  {
+    "ticker": "PSX",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 247.11,
+    "exit_close": 249.67,
+    "return_pct": 1.04,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (248.90)"
+    ]
+  },
+  {
+    "ticker": "RIVN",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 11.84,
+    "exit_close": 10.81,
+    "return_pct": -8.7,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 11.01)"
+    ]
+  },
+  {
+    "ticker": "SNPS",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 399.9,
+    "exit_close": 457.33,
+    "return_pct": 14.36,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (430.71)"
+    ]
+  },
+  {
+    "ticker": "STLD",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 222.23,
+    "exit_close": 225.17,
+    "return_pct": 1.32,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (224.16)"
+    ]
+  },
+  {
+    "ticker": "STX",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 509.63,
+    "exit_close": 537.92,
+    "return_pct": 5.55,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (525.23)"
+    ]
+  },
+  {
+    "ticker": "TPL",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 273.29,
+    "exit_close": 274.65,
+    "return_pct": 0.5,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (273.92)"
+    ]
+  },
+  {
+    "ticker": "TT",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 405.71,
+    "exit_close": 413.26,
+    "return_pct": 1.86,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (411.73)"
+    ]
+  },
+  {
+    "ticker": "VMC",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 280.97,
+    "exit_close": 290.63,
+    "return_pct": 3.44,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (283.67)"
+    ]
+  },
+  {
+    "ticker": "WY",
+    "market": "us",
+    "tanggal_sinyal": "2026-12-08",
+    "tanggal_keluar": "2026-12-09",
+    "harga_sinyal": 20.12,
+    "exit_close": 20.64,
+    "return_pct": 2.58,
+    "hari_berjalan": 1,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (20.22)"
+    ]
   }
 ]
