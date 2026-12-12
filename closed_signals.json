@@ -2490,5 +2490,859 @@
     "reasons": [
       "Stop Loss -7% (Close <= 169.33)"
     ]
+  },
+  {
+    "ticker": "ALKA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 3680.0,
+    "exit_close": 4120.0,
+    "return_pct": 11.96,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (4,100.24)"
+    ]
+  },
+  {
+    "ticker": "ARCI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 855.0,
+    "exit_close": 860.0,
+    "return_pct": 0.58,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (856.67)"
+    ]
+  },
+  {
+    "ticker": "AREA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 208.0,
+    "exit_close": 192.0,
+    "return_pct": -7.69,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 193.44)"
+    ]
+  },
+  {
+    "ticker": "ARGO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 905.0,
+    "exit_close": 790.0,
+    "return_pct": -12.71,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 841.65)"
+    ]
+  },
+  {
+    "ticker": "ARNA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 505.0,
+    "exit_close": 510.0,
+    "return_pct": 0.99,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (509.29)"
+    ]
+  },
+  {
+    "ticker": "BABP.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 22.0,
+    "exit_close": 20.0,
+    "return_pct": -9.09,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 20.46)"
+    ]
+  },
+  {
+    "ticker": "BCIP.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 50.0,
+    "exit_close": 53.0,
+    "return_pct": 6.0,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (51.14)"
+    ]
+  },
+  {
+    "ticker": "BINO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 97.0,
+    "exit_close": 90.0,
+    "return_pct": -7.22,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 90.21)"
+    ]
+  },
+  {
+    "ticker": "BSML.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 189.0,
+    "exit_close": 172.0,
+    "return_pct": -8.99,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 175.77)"
+    ]
+  },
+  {
+    "ticker": "BUKA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 107.0,
+    "exit_close": 98.0,
+    "return_pct": -8.41,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 99.51)"
+    ]
+  },
+  {
+    "ticker": "CBRE.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 310.0,
+    "exit_close": 278.0,
+    "return_pct": -10.32,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 288.30)"
+    ]
+  },
+  {
+    "ticker": "CUAN.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 362.0,
+    "exit_close": 332.0,
+    "return_pct": -8.29,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 336.66)"
+    ]
+  },
+  {
+    "ticker": "CYBR.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 316.0,
+    "exit_close": 360.0,
+    "return_pct": 13.92,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (350.00)"
+    ]
+  },
+  {
+    "ticker": "DART.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 117.0,
+    "exit_close": 108.0,
+    "return_pct": -7.69,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 108.81)"
+    ]
+  },
+  {
+    "ticker": "DLTA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 1700.0,
+    "exit_close": 1720.0,
+    "return_pct": 1.18,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,716.90)"
+    ]
+  },
+  {
+    "ticker": "DMMX.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 118.0,
+    "exit_close": 123.0,
+    "return_pct": 4.24,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (122.19)"
+    ]
+  },
+  {
+    "ticker": "DMND.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 540.0,
+    "exit_close": 555.0,
+    "return_pct": 2.78,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (553.57)"
+    ]
+  },
+  {
+    "ticker": "DOOH.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 204.0,
+    "exit_close": 179.0,
+    "return_pct": -12.25,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 189.72)"
+    ]
+  },
+  {
+    "ticker": "ENAK.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 151.0,
+    "exit_close": 140.0,
+    "return_pct": -7.28,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 140.43)"
+    ]
+  },
+  {
+    "ticker": "FITT.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 252.0,
+    "exit_close": 234.0,
+    "return_pct": -7.14,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 234.36)"
+    ]
+  },
+  {
+    "ticker": "GTBO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-10",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 148.0,
+    "exit_close": 136.0,
+    "return_pct": -8.11,
+    "hari_berjalan": 1,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 137.64)"
+    ]
+  },
+  {
+    "ticker": "HOMI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 146.0,
+    "exit_close": 161.0,
+    "return_pct": 10.27,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (154.57)"
+    ]
+  },
+  {
+    "ticker": "IFII.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 184.0,
+    "exit_close": 189.0,
+    "return_pct": 2.72,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (188.24)"
+    ]
+  },
+  {
+    "ticker": "IKBI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 490.0,
+    "exit_close": 505.0,
+    "return_pct": 3.06,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (496.05)"
+    ]
+  },
+  {
+    "ticker": "INDY.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 1630.0,
+    "exit_close": 1515.0,
+    "return_pct": -7.06,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 1,515.90)"
+    ]
+  },
+  {
+    "ticker": "INET.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 172.0,
+    "exit_close": 159.0,
+    "return_pct": -7.56,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 159.96)"
+    ]
+  },
+  {
+    "ticker": "KBLI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 328.0,
+    "exit_close": 330.0,
+    "return_pct": 0.61,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (328.86)"
+    ]
+  },
+  {
+    "ticker": "KLBF.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-04",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 775.0,
+    "exit_close": 790.0,
+    "return_pct": 1.94,
+    "hari_berjalan": 5,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (787.86)"
+    ]
+  },
+  {
+    "ticker": "KREN.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 11.0,
+    "exit_close": 10.0,
+    "return_pct": -9.09,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 10.23)"
+    ]
+  },
+  {
+    "ticker": "KRYA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 41.0,
+    "exit_close": 42.0,
+    "return_pct": 2.44,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (41.71)"
+    ]
+  },
+  {
+    "ticker": "LAND.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 38.0,
+    "exit_close": 35.0,
+    "return_pct": -7.89,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 35.34)"
+    ]
+  },
+  {
+    "ticker": "LMAX.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 77.0,
+    "exit_close": 79.0,
+    "return_pct": 2.6,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (77.05)"
+    ]
+  },
+  {
+    "ticker": "MEGA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 1940.0,
+    "exit_close": 1975.0,
+    "return_pct": 1.8,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,968.10)"
+    ]
+  },
+  {
+    "ticker": "MINA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 146.0,
+    "exit_close": 150.0,
+    "return_pct": 2.74,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (149.10)"
+    ]
+  },
+  {
+    "ticker": "MPPA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 24.0,
+    "exit_close": 22.0,
+    "return_pct": -8.33,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 22.32)"
+    ]
+  },
+  {
+    "ticker": "MSIN.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 97.0,
+    "exit_close": 102.0,
+    "return_pct": 5.15,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (101.38)"
+    ]
+  },
+  {
+    "ticker": "NICE.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 220.0,
+    "exit_close": 199.0,
+    "return_pct": -9.55,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 204.60)"
+    ]
+  },
+  {
+    "ticker": "OLIV.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 49.0,
+    "exit_close": 50.0,
+    "return_pct": 2.04,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (49.57)"
+    ]
+  },
+  {
+    "ticker": "PANI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 2740.0,
+    "exit_close": 2530.0,
+    "return_pct": -7.66,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 2,548.20)"
+    ]
+  },
+  {
+    "ticker": "PEVE.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 298.0,
+    "exit_close": 260.0,
+    "return_pct": -12.75,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 277.14)"
+    ]
+  },
+  {
+    "ticker": "PJHB.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 113.0,
+    "exit_close": 104.0,
+    "return_pct": -7.96,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 105.09)"
+    ]
+  },
+  {
+    "ticker": "PORT.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 845.0,
+    "exit_close": 785.0,
+    "return_pct": -7.1,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 785.85)"
+    ]
+  },
+  {
+    "ticker": "PPGL.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 98.0,
+    "exit_close": 91.0,
+    "return_pct": -7.14,
+    "hari_berjalan": 0,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 91.14)"
+    ]
+  },
+  {
+    "ticker": "PPRO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 12.0,
+    "exit_close": 14.0,
+    "return_pct": 16.67,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (13.48)"
+    ]
+  },
+  {
+    "ticker": "PTRO.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 2310.0,
+    "exit_close": 2120.0,
+    "return_pct": -8.23,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 2,148.30)"
+    ]
+  },
+  {
+    "ticker": "PYFA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 126.0,
+    "exit_close": 117.0,
+    "return_pct": -7.14,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 117.18)"
+    ]
+  },
+  {
+    "ticker": "PZZA.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 157.0,
+    "exit_close": 160.0,
+    "return_pct": 1.91,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (159.81)"
+    ]
+  },
+  {
+    "ticker": "RELI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 482.0,
+    "exit_close": 490.0,
+    "return_pct": 1.66,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (481.71)"
+    ]
+  },
+  {
+    "ticker": "RGAS.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 63.0,
+    "exit_close": 66.0,
+    "return_pct": 4.76,
+    "hari_berjalan": 2,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (65.81)"
+    ]
+  },
+  {
+    "ticker": "RISE.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 460.0,
+    "exit_close": 478.0,
+    "return_pct": 3.91,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (477.62)"
+    ]
+  },
+  {
+    "ticker": "SLIS.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 56.0,
+    "exit_close": 52.0,
+    "return_pct": -7.14,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 52.08)"
+    ]
+  },
+  {
+    "ticker": "TAMU.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 20.0,
+    "exit_close": 18.0,
+    "return_pct": -10.0,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 18.60)"
+    ]
+  },
+  {
+    "ticker": "TCID.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 2380.0,
+    "exit_close": 2480.0,
+    "return_pct": 4.2,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (2,411.90)"
+    ]
+  },
+  {
+    "ticker": "TCPI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 1325.0,
+    "exit_close": 1350.0,
+    "return_pct": 1.89,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (1,314.05)"
+    ]
+  },
+  {
+    "ticker": "TRIM.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 595.0,
+    "exit_close": 630.0,
+    "return_pct": 5.88,
+    "hari_berjalan": 4,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (628.81)"
+    ]
+  },
+  {
+    "ticker": "TRST.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-11",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 488.0,
+    "exit_close": 500.0,
+    "return_pct": 2.46,
+    "hari_berjalan": 0,
+    "exit_code": "TP",
+    "reasons": [
+      "Kembali ke SMA 21 (496.00)"
+    ]
+  },
+  {
+    "ticker": "TRUE.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 30.0,
+    "exit_close": 27.0,
+    "return_pct": -10.0,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 27.90)"
+    ]
+  },
+  {
+    "ticker": "UVCR.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-09",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 139.0,
+    "exit_close": 126.0,
+    "return_pct": -9.35,
+    "hari_berjalan": 2,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 129.27)"
+    ]
+  },
+  {
+    "ticker": "VAST.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 93.0,
+    "exit_close": 86.0,
+    "return_pct": -7.53,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 86.49)"
+    ]
+  },
+  {
+    "ticker": "WIFI.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 840.0,
+    "exit_close": 770.0,
+    "return_pct": -8.33,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 781.20)"
+    ]
+  },
+  {
+    "ticker": "WINR.JK",
+    "market": "idx",
+    "tanggal_sinyal": "2026-12-07",
+    "tanggal_keluar": "2026-12-11",
+    "harga_sinyal": 15.0,
+    "exit_close": 13.0,
+    "return_pct": -13.33,
+    "hari_berjalan": 4,
+    "exit_code": "SL -7%",
+    "reasons": [
+      "Stop Loss -7% (Close <= 13.95)"
+    ]
   }
 ]
