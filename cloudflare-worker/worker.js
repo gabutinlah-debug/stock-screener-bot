@@ -677,7 +677,10 @@ function evaluateCustomStock(stock, state, settings, profiles = null) {
 
 const HOME_TEXT =
   "👋 <b>Screener Saham IDX &amp; US</b>\n\n" +
-  "Pilih pasar untuk memilih gaya trading (Teknikal, Pak Purbaya, Fundamental, atau Custom), atau cek berita saham:";
+  "Pilih pasar untuk memilih gaya trading (Teknikal, Pak Purbaya, Fundamental, atau Custom), cek berita, atau analisa lengkap 1 saham.\n\n" +
+  "<i>💡 Tips: ketik langsung kode saham (contoh: <b>BBCA</b> atau <b>AAPL</b>) untuk analisa lengkap.</i>";
+
+const ANALYZE_PROMPT = "🔬 [Analisa Saham] Ketik kode saham IDX atau US (contoh: BBCA, TLKM, AAPL):";
 
 const NEWS_PROMPT_IDX = "📰 [Berita IDX] Ketik kode saham Indonesia (contoh: BBCA):";
 const NEWS_PROMPT_US = "📰 [Berita US] Ketik kode saham AS (contoh: AAPL):";
@@ -689,6 +692,7 @@ function buildHomeKeyboard() {
         { text: "🇮🇩 Saham Indo (IDX)", callback_data: "hub:idx" },
         { text: "🇺🇸 Saham AS (US)", callback_data: "hub:us" },
       ],
+      [{ text: "🔬 Analisa Lengkap 1 Saham", callback_data: "azp" }],
       [{ text: "📰 Cek Berita Saham", callback_data: "news" }],
     ],
   };
@@ -1956,7 +1960,7 @@ function buildTradingPlanAnalysis(stock, currency, slPct) {
   return planLines;
 }
 
-function buildStockDetailView(snapshot, profiles, market, shortCode, backCallback) {
+function buildStockDetailView(snapshot, profiles, market, shortCode, backCallback, selfCallback = "") {
   const stock = (snapshot.stocks || []).find((s) => s.s === shortCode);
   const prof = profiles ? profiles[shortCode] : null;
   const currency = snapshot.currency || (market === "us" ? "$" : "Rp");
@@ -2067,10 +2071,750 @@ function buildStockDetailView(snapshot, profiles, market, shortCode, backCallbac
           },
           { text: `📰 Berita ${stock.s}`, callback_data: `n:${market}:${stock.s}` },
         ],
+        [{ text: `🔬 Analisa Lengkap ${stock.s}`, callback_data: joinBack(`az:${market}:${stock.s}`, selfCallback) }],
         [{ text: "⬅️ Kembali ke daftar", callback_data: backCallback }],
       ],
     },
   };
+}
+
+// ============================================================================
+// ANALISA LENGKAP 1 SAHAM (/analisa KODE atau ketik kode langsung)
+// ============================================================================
+
+function joinBack(cb, back) {
+  if (!back) return cb;
+  const joined = `${cb}|${back}`;
+  return new TextEncoder().encode(joined).length <= 64 ? joined : cb;
+}
+
+function smaAt(arr, n, end = arr.length) {
+  if (end < n || n <= 0) return null;
+  let s = 0;
+  for (let i = end - n; i < end; i++) s += arr[i];
+  return s / n;
+}
+
+function computeRsiSeries(closes, period = 14) {
+  const out = new Array(closes.length).fill(null);
+  if (closes.length <= period) return out;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) gain += d;
+    else loss -= d;
+  }
+  let avgG = gain / period;
+  let avgL = loss / period;
+  out[period] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  for (let i = period + 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    avgG = (avgG * (period - 1) + Math.max(d, 0)) / period;
+    avgL = (avgL * (period - 1) + Math.max(-d, 0)) / period;
+    out[i] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  }
+  return out;
+}
+
+function computeDmiAdx(hi, lo, cl, period = 14) {
+  const n = cl.length;
+  if (n < period * 2 + 2) return { dip: null, dim: null, adx: null, adxUp: false };
+  const tr = [];
+  const pdm = [];
+  const mdm = [];
+  for (let i = 1; i < n; i++) {
+    const up = hi[i] - hi[i - 1];
+    const dn = lo[i - 1] - lo[i];
+    pdm.push(up > dn && up > 0 ? up : 0);
+    mdm.push(dn > up && dn > 0 ? dn : 0);
+    tr.push(Math.max(hi[i] - lo[i], Math.abs(hi[i] - cl[i - 1]), Math.abs(lo[i] - cl[i - 1])));
+  }
+  let atr = 0;
+  let sp = 0;
+  let sm = 0;
+  let dip = 0;
+  let dim = 0;
+  const dx = [];
+  for (let i = 0; i < tr.length; i++) {
+    if (i < period) {
+      atr += tr[i];
+      sp += pdm[i];
+      sm += mdm[i];
+      if (i < period - 1) continue;
+    } else {
+      atr = atr - atr / period + tr[i];
+      sp = sp - sp / period + pdm[i];
+      sm = sm - sm / period + mdm[i];
+    }
+    dip = atr > 0 ? (100 * sp) / atr : 0;
+    dim = atr > 0 ? (100 * sm) / atr : 0;
+    dx.push(dip + dim > 0 ? (100 * Math.abs(dip - dim)) / (dip + dim) : 0);
+  }
+  if (dx.length < period + 1) return { dip, dim, adx: null, adxUp: false };
+  let adx = dx.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  let prevAdx = adx;
+  for (let i = period; i < dx.length; i++) {
+    prevAdx = adx;
+    adx = (adx * (period - 1) + dx[i]) / period;
+  }
+  return { dip, dim, adx, adxUp: adx > prevAdx };
+}
+
+async function fetchYahooCandles(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=2y&interval=1d&includePrePost=false`;
+  const resp = await fetch(url, {
+    headers: { "User-Agent": BROWSER_HEADERS["User-Agent"], Accept: "application/json" },
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!resp.ok) throw new Error(`Yahoo HTTP ${resp.status}`);
+  const json = await resp.json();
+  const res = json?.chart?.result?.[0];
+  if (!res || !Array.isArray(res.timestamp)) throw new Error("data tidak ditemukan");
+  const q = res.indicators?.quote?.[0] || {};
+  const rows = [];
+  res.timestamp.forEach((ts, i) => {
+    const c = q.close?.[i];
+    if (c === null || c === undefined || !(Number(c) > 0)) return;
+    rows.push({
+      ts,
+      o: q.open?.[i] ?? c,
+      h: q.high?.[i] ?? c,
+      l: q.low?.[i] ?? c,
+      c,
+      v: q.volume?.[i] ?? 0,
+    });
+  });
+  return { meta: res.meta || {}, rows };
+}
+
+function computeStockFromCandles(code, symbol, data, base, market) {
+  const rows = (data.rows || []).filter((r) => Number(r.c) > 0);
+  if (rows.length < 30) throw new Error("data historis kurang dari 30 hari bursa");
+  const c = rows.map((r) => Number(r.c));
+  const hi = rows.map((r) => Number(r.h));
+  const lo = rows.map((r) => Number(r.l));
+  const vo = rows.map((r) => Number(r.v || 0));
+  const n = c.length;
+  const last = rows[n - 1];
+  const close = c[n - 1];
+  const prev = c[n - 2];
+
+  const m5 = smaAt(c, 5);
+  const m20 = smaAt(c, 20);
+  const m21 = smaAt(c, 21);
+  const m63 = smaAt(c, 63);
+  const m200 = smaAt(c, 200);
+  const m252 = smaAt(c, 252);
+  let std20 = null;
+  if (m20 !== null) {
+    let s = 0;
+    for (let i = n - 20; i < n; i++) s += (c[i] - m20) ** 2;
+    std20 = Math.sqrt(s / 20);
+  }
+
+  const rsiS = computeRsiSeries(c, 14);
+  const rsi = rsiS[n - 1];
+  const win = rsiS.slice(-14).filter((x) => x !== null);
+  let srsi = null;
+  if (win.length >= 14 && rsi !== null) {
+    const mn = Math.min(...win);
+    const mx = Math.max(...win);
+    srsi = mx > mn ? ((rsi - mn) / (mx - mn)) * 100 : 50;
+  }
+  const dmi = computeDmiAdx(hi, lo, c, 14);
+  const v20 = n >= 21 ? smaAt(vo, 20, n - 1) : null;
+  const vr = v20 && v20 > 0 ? vo[n - 1] / v20 : null;
+
+  const rangeMax = (arr, from, to) => {
+    let m = -Infinity;
+    for (let i = Math.max(0, from); i < to; i++) m = Math.max(m, arr[i]);
+    return Number.isFinite(m) ? m : null;
+  };
+  const rangeMin = (arr, from, to) => {
+    let m = Infinity;
+    for (let i = Math.max(0, from); i < to; i++) m = Math.min(m, arr[i]);
+    return Number.isFinite(m) ? m : null;
+  };
+
+  let ds = 0;
+  for (let i = n - 1; i > 0 && c[i] < c[i - 1]; i--) ds++;
+  let us = 0;
+  for (let i = n - 1; i > 0 && c[i] > c[i - 1]; i--) us++;
+
+  const mas = [m5, m21, m63, m252].filter((x) => x !== null);
+  let valSum = 0;
+  let valCnt = 0;
+  for (let i = Math.max(0, n - 20); i < n; i++) {
+    valSum += c[i] * vo[i];
+    valCnt++;
+  }
+  const avgVal = valCnt ? valSum / valCnt : 0;
+  const gmt = Number(data.meta?.gmtoffset || 0);
+  const o = Number(last.o);
+  const h = Number(last.h);
+  const l = Number(last.l);
+
+  return {
+    ...(base || {}),
+    t: symbol,
+    s: code,
+    d: new Date((Number(last.ts) + gmt) * 1000).toISOString().slice(0, 10),
+    o,
+    h,
+    l,
+    c: close,
+    v: vo[n - 1],
+    v20: v20 ? Math.round(v20) : 0,
+    ch: prev > 0 ? ((close - prev) / prev) * 100 : 0,
+    ol: o > 0 && l > 0 && Math.abs(o - l) <= Math.max(1e-6, o * 0.0005) && close >= o,
+    m5,
+    m20,
+    m21,
+    m63,
+    m200,
+    m252,
+    bbu: m20 !== null && std20 !== null ? m20 + 2 * std20 : null,
+    bbl: m20 !== null && std20 !== null ? Math.max(0, m20 - 2 * std20) : null,
+    hi20: rangeMax(hi, n - 21, n - 1),
+    hi60: rangeMax(hi, n - 61, n - 1),
+    sup10: rangeMin(lo, n - 10, n),
+    mb: mas.filter((x) => close < x).length,
+    ds,
+    us,
+    rsi,
+    srsi,
+    dip: dmi.dip,
+    dim: dmi.dim,
+    adx: dmi.adx,
+    adx_u: dmi.adxUp,
+    vr,
+    liq: avgVal >= (market === "us" ? 50e6 : 10e9),
+    gap: false,
+  };
+}
+
+function fmtPctSigned(v, d = 1) {
+  if (v === null || v === undefined) return "-";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "-";
+  return `${n >= 0 ? "+" : ""}${formatNumId(n, d)}%`;
+}
+
+function pctDiff(a, b) {
+  if (a === null || b === null || !b) return null;
+  return ((a - b) / b) * 100.0;
+}
+
+function buildFullAnalysisView(ctx) {
+  const { stock, prof, market, snapshot, profiles, isLive, liveNote, liveTime, back, hasSnapshotRow } = ctx;
+  const currency = snapshot?.currency || (market === "us" ? "$" : "Rp");
+  const settings = snapshot?.settings || {};
+  const slPct = Number(settings.stop_loss_pct ?? 0.07);
+  const flag = market === "us" ? "🇺🇸" : "🇮🇩";
+  const P = (x) => formatPriceId(x, currency);
+  const S = (x) => formatShortPrice(x, currency);
+  const num = (x) => (x === null || x === undefined || !Number.isFinite(Number(x)) ? null : Number(x));
+
+  const close = Number(stock.c);
+  const o = num(stock.o);
+  const h = num(stock.h);
+  const l = num(stock.l);
+  const m5 = num(stock.m5);
+  const m20 = num(stock.m20);
+  const m21 = num(stock.m21);
+  const m63 = num(stock.m63);
+  const m200 = num(stock.m200);
+  const rsi = num(stock.rsi);
+  const srsi = num(stock.srsi);
+  const adx = num(stock.adx);
+  const dip = num(stock.dip);
+  const dim = num(stock.dim);
+  const vr = num(stock.vr);
+  const bbu = num(stock.bbu);
+  const bbl = num(stock.bbl);
+  const hi20 = num(stock.hi20);
+  const hi60 = num(stock.hi60);
+  const sup10 = num(stock.sup10);
+  const ch = num(stock.ch);
+  const ds = Number(stock.ds || 0);
+  const us = Number(stock.us || 0);
+  const bias = computeBiasAnalysis(stock);
+  const pros = [];
+  const cons = [];
+  const lines = [];
+  const optional = new Set();
+  const pushOpt = (txt) => {
+    optional.add(lines.length);
+    lines.push(txt);
+  };
+
+  // Header & profil
+  lines.push(`🔬 <b>ANALISA LENGKAP ${escapeHtml(stock.s)}</b> (${flag} ${market.toUpperCase()})`);
+  if (prof?.n) lines.push(`🏢 <b>${escapeHtml(prof.n)}</b>`);
+  const secCode = resolveStockSectorCode(stock, profiles);
+  const metaParts = [SECTOR_BY_CODE[secCode] ? formatSectorFullName(secCode) : prof?.sec || "Sektor -"];
+  if (prof?.ind) metaParts.push(prof.ind);
+  if (prof?.f) metaParts.push(`Berdiri ${prof.f}`);
+  if (prof?.city) metaParts.push(prof.city);
+  lines.push(`<i>${escapeHtml(metaParts.join(" • "))}</i>`);
+  if (prof?.sum) {
+    const sum = String(prof.sum);
+    pushOpt(`📝 ${escapeHtml(sum.slice(0, 240))}${sum.length > 240 ? "…" : ""}`);
+  }
+  lines.push(
+    isLive
+      ? `⚡ Data live Yahoo${liveTime ? ` s/d <b>${escapeHtml(liveTime)}</b>` : ""} <i>(jeda ±10–15 mnt)</i>`
+      : `📅 Data penutupan <b>${escapeHtml(formatDateId(stock.d))}</b>`
+  );
+  if (liveNote) lines.push(`<i>${escapeHtml(liveNote)}</i>`);
+  lines.push("");
+
+  // Harga
+  const olTag = isStockOpenLow(stock) ? " • 🟢 Open=Low" : "";
+  lines.push(
+    `💰 <b>${P(close)}</b> (${fmtPctSigned(ch)})${o ? ` | O ${S(o)} H ${S(h)} L ${S(l)}` : ""}${olTag}`
+  );
+  lines.push(
+    `${formatStreakText(ds, us)} | Vol ${vr !== null ? formatNumId(vr, 1) + "x" : "-"} rata² | Likuiditas: ${stock.liq ? "Tinggi" : "Menengah/Sepi 🔸"}`
+  );
+  lines.push("");
+
+  // Kesimpulan
+  const score = bias.biasScore;
+  const icon = score >= 56 ? "🟢" : score >= 47 ? "🟡" : score >= 39 ? "🟠" : "🔴";
+  const advice =
+    score >= 68
+      ? "Teknikal mendukung kenaikan. Layak dipantau untuk beli bertahap dengan disiplin stop loss."
+      : score >= 56
+      ? "Mulai menarik. Tunggu konfirmasi (candle hijau + volume) sebelum masuk."
+      : score >= 47
+      ? "Belum ada arah jelas. Lebih baik wait &amp; see dulu."
+      : score >= 39
+      ? "Masih lemah. Tunggu tanda pembalikan sebelum masuk."
+      : "Tekanan jual dominan. Hindari dulu, jangan tangkap pisau jatuh.";
+  const conclusionIdx = lines.length;
+  lines.push(`🧭 <b>KESIMPULAN: ${icon} ${escapeHtml(bias.biasLabel)}</b> (Skor ${score}/100)`);
+  lines.push(`→ <i>${advice}</i>`);
+
+  // 1. Tren
+  lines.push("");
+  lines.push("📈 <b>1. TREN (Moving Average)</b>");
+  const shortUp = m5 !== null && m20 !== null && close > m5 && close > m20;
+  const shortDn = m5 !== null && m20 !== null && close < m5 && close < m20;
+  lines.push(`• Pendek (MA5 ${S(m5)} / MA20 ${S(m20)}): ${shortUp ? "Naik ✅" : shortDn ? "Turun ❌" : "Campuran ➖"}`);
+  if (shortUp) pros.push("Tren pendek naik (di atas MA5 & MA20)");
+  else if (shortDn) cons.push("Tren pendek turun (di bawah MA5 & MA20)");
+  if (m63 !== null) lines.push(`• Menengah (MA63 ${S(m63)}): ${close > m63 ? "Naik ✅" : "Turun ❌"}`);
+  if (m200 !== null) {
+    lines.push(`• Panjang (MA200 ${S(m200)}): ${close > m200 ? "Naik ✅" : "Turun ❌"}`);
+    if (close > m200) pros.push("Tren besar masih naik (> MA200)");
+    else cons.push("Di bawah MA200 (tren besar lemah)");
+  } else {
+    lines.push("• Panjang (MA200): <i>data belum cukup</i>");
+  }
+  if (m21 !== null) {
+    lines.push(
+      `• Jarak ke SMA21 (${S(m21)}): <b>${fmtPctSigned(pctDiff(close, m21))}</b> → ${close < m21 ? "di bawah rata² 1 bulan (area diskon)" : "di atas rata² 1 bulan"}`
+    );
+  }
+  if (m20 !== null && m63 !== null && m200 !== null) {
+    if (m20 > m63 && m63 > m200) pros.push("Susunan MA bullish (MA20 > MA63 > MA200)");
+    else if (m20 < m63 && m63 < m200) cons.push("Susunan MA bearish (MA20 < MA63 < MA200)");
+  }
+
+  // 2. Momentum
+  lines.push("");
+  lines.push("⚡ <b>2. MOMENTUM &amp; KEKUATAN TREN</b>");
+  if (rsi !== null) {
+    const rsiTxt =
+      rsi <= 30
+        ? "Jenuh jual (oversold), rawan memantul"
+        : rsi <= 45
+        ? "Lemah"
+        : rsi < 70
+        ? "Normal/sehat, ruang naik masih ada"
+        : "Jenuh beli (overbought), rawan koreksi";
+    lines.push(`• RSI(14) <b>${formatNumId(rsi, 0)}</b> → ${rsiTxt}`);
+    if (rsi <= 35) pros.push("RSI jenuh jual, peluang rebound");
+    else if (rsi >= 70) cons.push("RSI jenuh beli, rawan profit taking");
+  }
+  if (srsi !== null) {
+    const sTxt = srsi <= 20 ? "Jenuh jual jangka pendek" : srsi >= 80 ? "Jenuh beli jangka pendek" : "Netral";
+    lines.push(`• StochRSI <b>${formatNumId(srsi, 0)}</b> → ${sTxt}`);
+  }
+  if (adx !== null && dip !== null && dim !== null) {
+    let aTxt;
+    if (adx >= 25 && dip > dim) {
+      aTxt = "Tren naik kuat";
+      pros.push("ADX kuat dengan DI+ > DI- (pembeli dominan)");
+    } else if (adx >= 25 && dim > dip) {
+      aTxt = "Tren turun kuat";
+      cons.push("ADX kuat dengan DI- > DI+ (penjual dominan)");
+    } else if (adx < 20) {
+      aTxt = "Sideways/tren lemah (RSI &amp; StochRSI lebih relevan)";
+    } else {
+      aTxt = dip > dim ? "Tren naik mulai terbentuk" : "Tren turun mulai terbentuk";
+    }
+    lines.push(
+      `• ADX <b>${formatNumId(adx, 0)}${stock.adx_u ? "↑" : "↓"}</b> (DI+ ${formatNumId(dip, 0)} vs DI- ${formatNumId(dim, 0)}) → ${aTxt}`
+    );
+  }
+
+  // 3. Volatilitas & volume
+  lines.push("");
+  lines.push("🎢 <b>3. VOLATILITAS &amp; VOLUME</b>");
+  if (bbu !== null && bbl !== null && bbu > bbl) {
+    let bbTxt;
+    if (close >= bbu) {
+      bbTxt = "di/atas pita atas → kemahalan jangka pendek";
+      cons.push("Harga menyentuh Bollinger atas (rawan koreksi)");
+    } else if (close <= bbl) {
+      bbTxt = "di pita bawah → murah secara statistik";
+      pros.push("Harga di Bollinger bawah (murah secara statistik)");
+    } else {
+      bbTxt = `posisi ${formatNumId(((close - bbl) / (bbu - bbl)) * 100, 0)}% di dalam pita`;
+    }
+    const width = m20 ? ((bbu - bbl) / m20) * 100 : null;
+    const squeeze = width !== null && width < 8 ? " • pita menyempit (siap bergerak kencang)" : "";
+    lines.push(`• Bollinger: Atas ${S(bbu)} | Bawah ${S(bbl)} → ${bbTxt}${squeeze}`);
+  }
+  if (vr !== null) {
+    const vTxt = vr >= 2 ? "Sangat ramai, ada aliran dana besar" : vr >= 1.3 ? "Ramai" : vr >= 0.7 ? "Normal" : "Sepi";
+    lines.push(`• Volume ${formatNumId(vr, 1)}x rata² 20 hari → ${vTxt}`);
+    if (vr >= 1.5 && ch !== null && ch > 0) pros.push("Volume ramai saat harga naik (akumulasi)");
+    else if (vr >= 1.5 && ch !== null && ch < 0) cons.push("Volume ramai saat harga turun (distribusi)");
+    else if (vr < 0.5) cons.push("Volume sepi, minat beli rendah");
+  }
+  if (!stock.liq) cons.push("Likuiditas rendah (bid/offer bisa tipis)");
+
+  // 4. Support & resistance
+  lines.push("");
+  lines.push("🧱 <b>4. SUPPORT &amp; RESISTANCE</b>");
+  const supports = [
+    { v: sup10, n: "Low 10h" },
+    { v: m20, n: "MA20" },
+    { v: bbl, n: "BB Bawah" },
+    { v: m200, n: "MA200" },
+  ]
+    .filter((x) => x.v !== null && x.v < close)
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 2);
+  const resists = [
+    { v: hi20, n: "High 20h" },
+    { v: hi60, n: "High 60h" },
+    { v: bbu, n: "BB Atas" },
+    { v: m21, n: "SMA21" },
+  ]
+    .filter((x) => x.v !== null && x.v > close)
+    .sort((a, b) => a.v - b.v)
+    .slice(0, 2);
+  lines.push(
+    `• Support: ${supports.length ? supports.map((x) => `${x.n} ${S(x.v)} (${fmtPctSigned(pctDiff(x.v, close))})`).join(", ") : "-"}`
+  );
+  lines.push(
+    `• Resistance: ${resists.length ? resists.map((x) => `${x.n} ${S(x.v)} (${fmtPctSigned(pctDiff(x.v, close))})`).join(", ") : "tidak ada (di area tertinggi)"}`
+  );
+  if (hi20 !== null && close >= hi20) {
+    lines.push("• 🔥 Sedang breakout tertinggi 20 hari");
+    pros.push("Breakout tertinggi 20 hari");
+  }
+
+  // 5. Fundamental
+  lines.push("");
+  lines.push("💼 <b>5. FUNDAMENTAL</b>");
+  const pe = num(stock.pe);
+  const pbv = num(stock.pbv);
+  const roe = num(stock.roe);
+  const dy = num(stock.dy);
+  if (pe === null && pbv === null && roe === null && dy === null) {
+    lines.push("• <i>Data fundamental belum tersedia untuk saham ini.</i>");
+  } else {
+    lines.push(
+      `• Kap. ${formatMarketCap(stock.mc, currency)} | PER ${pe !== null ? formatNumId(pe, 1) + "x" : "-"} | PBV ${pbv !== null ? formatNumId(pbv, 2) + "x" : "-"} | ROE ${roe !== null ? formatNumId(roe, 1) + "%" : "-"} | Div ${dy !== null ? formatNumId(dy, 1) + "%" : "-"}`
+    );
+    const fv = [];
+    if (pe !== null) {
+      if (pe <= 0) {
+        fv.push("laba negatif (rugi)");
+        cons.push("Perusahaan sedang rugi (PER negatif)");
+      } else if (pe < 10) fv.push("PER murah");
+      else if (pe <= 20) fv.push("PER wajar");
+      else fv.push("PER mahal");
+    }
+    if (pbv !== null && pbv > 0 && pbv < 1) fv.push("di bawah nilai buku");
+    if (roe !== null) {
+      if (roe >= 15) {
+        fv.push("ROE sangat sehat");
+        pros.push(`ROE tinggi ${formatNumId(roe, 0)}% (perusahaan efisien)`);
+      } else if (roe >= 10) fv.push("ROE sehat");
+      else if (roe < 5) {
+        fv.push("ROE rendah");
+        cons.push("ROE rendah (profitabilitas lemah)");
+      }
+    }
+    if (dy !== null && dy >= 5) pros.push(`Dividen tinggi ${formatNumId(dy, 1)}%`);
+    if (pe !== null && pe > 0 && pe < 15 && pbv !== null && pbv > 0 && pbv < 1.5 && roe !== null && roe >= 10) {
+      pros.push("Valuasi murah & fundamental sehat");
+    }
+    if (fv.length) lines.push(`→ <i>${escapeHtml(fv.join(", "))}</i>`);
+  }
+
+  // 6. Peluang historis
+  if (Number(stock.hn || 0) > 0 && stock.hwr !== null && stock.hwr !== undefined) {
+    pushOpt("");
+    pushOpt("📊 <b>6. PELUANG HISTORIS (2 tahun)</b>");
+    const wr = Number(stock.hwr);
+    const upCnt = Math.round((wr / 100.0) * Number(stock.hn));
+    pushOpt(
+      `• Kondisi mirip: <b>${formatNumId(wr, 0)}% naik</b> dalam 10 hari (${upCnt}/${stock.hn}) | rata² naik ${fmtPctSigned(stock.hup)} turun ${fmtPctSigned(stock.hdn)}`
+    );
+    if (wr >= 60) pros.push(`Riwayat ${formatNumId(wr, 0)}% naik pada kondisi mirip`);
+    else if (wr <= 40) cons.push(`Riwayat hanya ${formatNumId(wr, 0)}% naik pada kondisi mirip`);
+  }
+
+  // 7. Konteks sektor
+  if (snapshot && SECTOR_BY_CODE[secCode]) {
+    const stats = computeSectorStats(snapshot, profiles);
+    const idx = stats.findIndex((x) => x.sec.code === secCode);
+    if (idx >= 0) {
+      const st = stats[idx];
+      pushOpt("");
+      pushOpt("🏭 <b>7. KONTEKS SEKTOR</b>");
+      pushOpt(
+        `• ${st.sec.icon} ${escapeHtml(st.sec.short)}: peringkat <b>${idx + 1}/${stats.length}</b> (${formatNumId(st.upPct, 0)}% saham naik, rata² ${fmtPctSigned(st.avgCh)}) ${st.heat}`
+      );
+      if (!isLive) {
+        const peers = (snapshot.stocks || [])
+          .filter((x) => resolveStockSectorCode(x, profiles) === secCode)
+          .sort((a, b) => Number(b.ch || 0) - Number(a.ch || 0));
+        const rank = peers.findIndex((x) => x.s === stock.s) + 1;
+        if (rank > 0) pushOpt(`• ${escapeHtml(stock.s)} peringkat ${rank}/${peers.length} di sektornya (berdasar % perubahan)`);
+      }
+      if (idx <= 2) pros.push("Sektornya sedang kuat hari ini");
+      else if (idx >= stats.length - 3) cons.push("Sektornya sedang lemah hari ini");
+    }
+  }
+
+  // 8. Rencana trading
+  const plan = buildTradingPlanAnalysis(stock, currency, slPct);
+  const planStart = plan.findIndex((x) => String(x).startsWith("🎯"));
+  lines.push("");
+  if (planStart >= 0) lines.push(...plan.slice(planStart));
+
+  // 9. Kecocokan gaya trading
+  lines.push("");
+  lines.push("🧩 <b>KECOCOKAN GAYA TRADING</b>");
+  const flags0 = decodeFlags("00");
+  const hit = (id) => !!evaluatePresetStock(stock, id, "0", flags0, settings, null);
+  const tech = [
+    ["sd", "Swing Diskon"],
+    ["sr", "Swing Rebound"],
+    ["up", "Uptrend Pullback"],
+    ["bo", "Breakout 20h"],
+  ];
+  lines.push(`• ${tech.map(([id, nm]) => `${hit(id) ? "✅" : "❌"} ${nm}`).join(" | ")}`);
+  const fund = [
+    ["val", "Value"],
+    ["div", "Dividen"],
+    ["hyb", "Hybrid"],
+  ];
+  lines.push(`• ${fund.map(([id, nm]) => `${hit(id) ? "✅" : "❌"} ${nm}`).join(" | ")}`);
+  const pb = evaluatePurbayaStock(
+    stock,
+    { liqOnly: false, secCode: "0", priceCode: "0", biasOnly: false, selected: PURBAYA_KEYS },
+    null
+  );
+  const pbChecks = pb?.checks || {};
+  const pbNames = { ma5_20: "MA5/20", bb_safe: "BB", dmi_adx: "DMI/ADX", rsi_stoch: "RSI/Stoch" };
+  const pbCount = PURBAYA_KEYS.filter((k) => pbChecks[k]).length;
+  lines.push(
+    `• Pak Purbaya <b>${pbCount}/4</b>: ${PURBAYA_KEYS.map((k) => `${pbNames[k]} ${pbChecks[k] ? "✅" : "❌"}`).join(" • ")}`
+  );
+  const fromHigh = h ? ((h - close) / h) * 100 : null;
+  const bsjpFails = [];
+  if (!(ch !== null && ch >= 1 && ch <= 10)) bsjpFails.push("naik belum +1–10%");
+  if (!(fromHigh !== null && fromHigh <= 1.5)) bsjpFails.push("jauh dari High");
+  if (!(vr !== null && vr >= 1.3)) bsjpFails.push("volume belum ≥1,3x");
+  if (!shortUp) bsjpFails.push("di bawah MA5/20");
+  if (market === "idx" && close < 51) bsjpFails.push("saham FCA (<Rp 51)");
+  lines.push(
+    `• BSJP: ${bsjpFails.length === 0 ? "✅ Memenuhi kriteria" : `❌ Belum (${escapeHtml(bsjpFails.slice(0, 2).join(", "))})`}`
+  );
+
+  // Kelebihan & risiko
+  lines.push("");
+  lines.push("✅ <b>Kelebihan:</b>");
+  lines.push(pros.length ? pros.slice(0, 5).map((x) => `• ${escapeHtml(x)}`).join("\n") : "• <i>Belum ada sinyal positif menonjol</i>");
+  lines.push("⚠️ <b>Risiko:</b>");
+  lines.push(cons.length ? cons.slice(0, 5).map((x) => `• ${escapeHtml(x)}`).join("\n") : "• <i>Belum ada risiko teknikal menonjol</i>");
+  lines.push("");
+  lines.push("<i>Analisa otomatis berbasis data &amp; statistik, bukan jaminan. Cek berita &amp; bid/offer sebelum eksekusi. Bukan saran investasi.</i>");
+
+  // Batasi panjang pesan (maks 4096 karakter Telegram)
+  let text = lines.join("\n");
+  if (text.length > 4000) {
+    const kept = lines.filter((_, i) => !optional.has(i));
+    text = kept.join("\n");
+  }
+  if (text.length > 4090) text = text.slice(0, 4000) + "\n…";
+  void conclusionIdx;
+
+  const code = stock.s;
+  const kb = [
+    [
+      { text: market === "idx" ? "📈 Buka di Stockbit" : "📈 Grafik TradingView", url: stockChartUrl(code, market) },
+      { text: `📰 Berita ${code}`, callback_data: `n:${market}:${code}` },
+    ],
+  ];
+  const liveRow = [
+    {
+      text: isLive ? "🔄 Refresh Data Live" : "⚡ Analisa Pakai Data Live",
+      callback_data: joinBack(`azl:${market}:${code}`, back),
+    },
+  ];
+  if (isLive && hasSnapshotRow) {
+    liveRow.push({ text: "📅 Data Penutupan", callback_data: joinBack(`az:${market}:${code}`, back) });
+  }
+  kb.push(liveRow);
+  kb.push([
+    { text: "🔬 Analisa Saham Lain", callback_data: "azp" },
+    back ? { text: "⬅️ Kembali", callback_data: back } : { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
+
+  return { text, reply_markup: { inline_keyboard: kb } };
+}
+
+async function buildAnalysisForCode(env, market, code, { live = false, back = "" } = {}) {
+  let snapshot = null;
+  let profiles = {};
+  try {
+    snapshot = await fetchSnapshot(env, market);
+  } catch {}
+  try {
+    profiles = (await fetchProfiles(env, market)) || {};
+  } catch {}
+  const base = snapshot ? (snapshot.stocks || []).find((s) => s.s === code) || null : null;
+  let stock = base;
+  let isLive = false;
+  let liveNote = "";
+  let liveTime = "";
+
+  if (live || !base) {
+    const symbol = market === "idx" ? `${code}.JK` : code.replace(".", "-");
+    try {
+      const data = await fetchYahooCandles(symbol);
+      stock = computeStockFromCandles(code, symbol, data, base, market);
+      isLive = true;
+      if (data.meta?.regularMarketTime) {
+        liveTime = formatWib(new Date(Number(data.meta.regularMarketTime) * 1000).toISOString());
+      }
+    } catch (err) {
+      if (!base) {
+        throw new Error(`Kode ${code} tidak ditemukan di ${market.toUpperCase()} (${err.message || err}).`);
+      }
+      liveNote = `⚠️ Data live gagal diambil (${err.message || err}), menampilkan data penutupan terakhir.`;
+    }
+  }
+
+  return buildFullAnalysisView({
+    stock,
+    prof: profiles?.[code] || null,
+    market,
+    snapshot,
+    profiles,
+    isLive,
+    liveNote,
+    liveTime,
+    back,
+    hasSnapshotRow: !!base,
+  });
+}
+
+async function renderAnalysis(env, chatId, messageId, market, code, { live = false, back = "" } = {}) {
+  let view;
+  try {
+    if (!market) {
+      try {
+        view = await buildAnalysisForCode(env, "idx", code, { live: true, back });
+      } catch {
+        view = await buildAnalysisForCode(env, "us", code, { live: true, back });
+      }
+    } else {
+      view = await buildAnalysisForCode(env, market, code, { live, back });
+    }
+  } catch (err) {
+    view = {
+      text:
+        `❌ ${escapeHtml(String(err.message || err))}\n\n` +
+        "Pastikan kode saham benar (contoh: BBCA, TLKM, AAPL, NVDA).",
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "🔬 Analisa Saham Lain", callback_data: "azp" },
+            { text: "🏠 Menu Utama", callback_data: "home" },
+          ],
+        ],
+      },
+    };
+  }
+  const payload = {
+    chat_id: chatId,
+    text: view.text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: view.reply_markup,
+  };
+  if (messageId) await tgApi(env, "editMessageText", { ...payload, message_id: messageId });
+  else await tgApi(env, "sendMessage", payload);
+}
+
+async function startAnalysisFromText(env, chatId, raw) {
+  const rawUp = String(raw || "").trim().toUpperCase();
+  const code = normalizeTicker(raw);
+  if (!isTickerLike(code)) {
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ Kode saham tidak valid. Contoh: BBCA, TLKM, AAPL, NVDA.",
+    });
+    return;
+  }
+  const sent = await tgApi(env, "sendMessage", {
+    chat_id: chatId,
+    text: `⏳ Menganalisa <b>${escapeHtml(code)}</b>...`,
+    parse_mode: "HTML",
+  });
+  const messageId = sent?.result?.message_id || null;
+
+  let market = /\.JK$/.test(rawUp) ? "idx" : null;
+  if (!market) {
+    const [snapIdx, snapUs] = await Promise.all([
+      fetchSnapshot(env, "idx").catch(() => null),
+      fetchSnapshot(env, "us").catch(() => null),
+    ]);
+    const inIdx = !!snapIdx?.stocks?.some((s) => s.s === code);
+    const inUs = !!snapUs?.stocks?.some((s) => s.s === code);
+    if (inIdx && inUs) {
+      const askPayload = {
+        chat_id: chatId,
+        text: `🔬 Kode <b>${escapeHtml(code)}</b> ada di 2 pasar. Mau analisa yang mana?`,
+        parse_mode: "HTML",
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: "🇮🇩 Saham Indo", callback_data: `az:idx:${code}` },
+              { text: "🇺🇸 Saham AS", callback_data: `az:us:${code}` },
+            ],
+          ],
+        },
+      };
+      if (messageId) await tgApi(env, "editMessageText", { ...askPayload, message_id: messageId });
+      else await tgApi(env, "sendMessage", askPayload);
+      return;
+    }
+    market = inIdx ? "idx" : inUs ? "us" : null;
+  }
+  await renderAnalysis(env, chatId, messageId, market, code, { live: false, back: "" });
 }
 
 // ============================================================================
@@ -2502,30 +3246,32 @@ export default {
         } else {
           await sendNews(env, chatId, arg, market);
         }
+      } else if (lower.startsWith("/analisa") || lower.startsWith("/analisis") || lower === "/a" || lower.startsWith("/a ")) {
+        const arg = text.split(/\s+/)[1] || "";
+        if (!arg) {
+          await tgApi(env, "sendMessage", {
+            chat_id: chatId,
+            text: ANALYZE_PROMPT,
+            reply_markup: { force_reply: true, input_field_placeholder: "Kode saham" },
+          });
+        } else {
+          await startAnalysisFromText(env, chatId, arg);
+        }
+      } else if (repliedText.includes("[Analisa Saham]")) {
+        await startAnalysisFromText(env, chatId, text);
       } else if (repliedText.includes("[Berita IDX]")) {
         await sendNews(env, chatId, text, "idx");
       } else if (repliedText.includes("[Berita US]")) {
         await sendNews(env, chatId, text, "us");
       } else if (isTickerLike(text)) {
-        const t = normalizeTicker(text);
-        await tgApi(env, "sendMessage", {
-          chat_id: chatId,
-          text: `📰 Cari berita ${t} di pasar mana?`,
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: "🇮🇩 Saham Indo", callback_data: `n:idx:${t}` },
-                { text: "🇺🇸 Saham AS", callback_data: `n:us:${t}` },
-              ],
-            ],
-          },
-        });
+        await startAnalysisFromText(env, chatId, text);
       } else {
         await tgApi(env, "sendMessage", {
           chat_id: chatId,
           text:
             "Ketik /start untuk menu gaya trading, scan saham, & cek berita.\n" +
-            "Atau langsung: /berita BBCA (Indo) atau /news AAPL (AS).",
+            "Ketik kode saham (contoh: BBCA / AAPL) untuk analisa lengkap.\n" +
+            "Atau: /analisa BBCA, /berita BBCA (Indo), /news AAPL (AS).",
         });
       }
       return new Response("OK");
@@ -2588,6 +3334,33 @@ export default {
           text: `🔎 Mencari berita ${ticker}...`,
         });
         await sendNews(env, chatId, ticker, newsMarket === "us" ? "us" : "idx", messageId);
+        return new Response("OK");
+      }
+
+      // Prompt analisa lengkap 1 saham
+      if (data === "azp") {
+        await tgApi(env, "answerCallbackQuery", { callback_query_id: cq.id });
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: ANALYZE_PROMPT,
+          reply_markup: { force_reply: true, input_field_placeholder: "Kode saham" },
+        });
+        return new Response("OK");
+      }
+
+      // Analisa lengkap: az:<market>:<code>[|<back>] (cache) / azl:<market>:<code>[|<back>] (live)
+      if (data.startsWith("az:") || data.startsWith("azl:")) {
+        const isLiveReq = data.startsWith("azl:");
+        const [head, ...rest] = data.split("|");
+        const back = rest.join("|");
+        const hp = head.split(":");
+        const azMarket = hp[1] === "us" ? "us" : "idx";
+        const code = normalizeTicker(hp[2] || "");
+        await tgApi(env, "answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: isLiveReq ? `⚡ Mengambil data live ${code}...` : `🔬 Menganalisa ${code}...`,
+        });
+        await renderAnalysis(env, chatId, messageId, azMarket, code, { live: isLiveReq, back });
         return new Response("OK");
       }
 
@@ -3073,7 +3846,7 @@ export default {
             fetchSnapshot(env, market),
             fetchProfiles(env, market),
           ]);
-          const view = buildStockDetailView(snapshot, profiles, market, shortCode, backCallback);
+          const view = buildStockDetailView(snapshot, profiles, market, shortCode, backCallback, data);
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
