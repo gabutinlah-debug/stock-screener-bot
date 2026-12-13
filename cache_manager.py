@@ -16,6 +16,21 @@ from indicators.rsi_oversold import RSIOversoldIndicator
 from indicators.volume_spike import VolumeSpikeIndicator
 
 
+SECTOR_NAME_TO_CODE: dict[str, str] = {
+    "Energi": "1",
+    "Bahan Baku & Tambang": "2",
+    "Jasa Keuangan": "3",
+    "Industri": "4",
+    "Konsumsi Primer": "5",
+    "Konsumsi Siklikal": "6",
+    "Properti & Real Estat": "7",
+    "Teknologi": "8",
+    "Telekomunikasi & Media": "9",
+    "Kesehatan": "A",
+    "Utilitas": "B",
+}
+
+
 def init_cache_db(db_path: str) -> sqlite3.Connection:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -447,7 +462,7 @@ def build_market_snapshot(
     as_of_date = ref_dates[-1] if ref_dates else datetime.now(timezone.utc).strftime("%Y-%m-%d")
     ref_date_set = set(ref_dates)
 
-    # Muat data fundamental mingguan jika sudah tersedia di cache/fundamentals_{market}.json
+    # Muat data fundamental & profil sektor mingguan jika tersedia di cache/
     fund_dir = fundamentals_dir or (Path(__file__).resolve().parent / "cache")
     fund_path = fund_dir / f"fundamentals_{market_key}.json"
     fund_map: dict[str, dict[str, Any]] = {}
@@ -458,6 +473,16 @@ def build_market_snapshot(
                 fund_map = loaded_f
         except Exception:
             fund_map = {}
+
+    prof_path = fund_dir / f"profiles_{market_key}.json"
+    prof_map: dict[str, dict[str, Any]] = {}
+    if prof_path.exists():
+        try:
+            loaded_p = json.loads(prof_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_p, dict):
+                prof_map = loaded_p
+        except Exception:
+            prof_map = {}
 
     stocks: list[dict[str, Any]] = []
     short_history_count = 0
@@ -590,10 +615,13 @@ def build_market_snapshot(
 
             short_code = ticker[:-3] if ticker.endswith(".JK") else ticker
             f_data = fund_map.get(short_code) or {}
+            sec_name = str((prof_map.get(short_code) or {}).get("sec") or "")
+            sec_code = SECTOR_NAME_TO_CODE.get(sec_name, "")
             stocks.append(
                 {
                     "t": ticker,
                     "s": short_code,
+                    "sc": sec_code,
                     "d": last_date,
                     "o": round(last_open, 4) if last_open is not None else None,
                     "h": round(last_high, 4) if last_high is not None else None,
