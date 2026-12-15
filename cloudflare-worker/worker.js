@@ -128,6 +128,15 @@ const SNAPSHOT_CACHE = new Map();
 const SNAPSHOT_TTL_MS = 60 * 1000;
 const PROFILE_CACHE = new Map();
 const PROFILE_TTL_MS = 5 * 60 * 1000;
+const LIVE_FALLBACK_CACHE = new Map();
+const LIVE_FALLBACK_TTL_MS = 20 * 60 * 1000;
+const WORKER_LIVE_MAX_STOCKS = 40;
+const BSJP_VAL_MIN = {
+  "0": 0,
+  "1": 500_000_000,
+  "2": 1_000_000_000,
+  "3": 10_000_000_000,
+};
 
 // ============================================================================
 // HELPER FORMAT & STATE
@@ -1296,6 +1305,469 @@ async function triggerIntradayWorkflow(
     const detail = await resp.text();
     throw new Error(`Gagal memicu scan intraday (HTTP ${resp.status}): ${detail.slice(0, 180)}`);
   }
+}
+
+// ============================================================================
+// MODE CADANGAN SCAN LIVE INTRADAY LANGSUNG DI CLOUDFLARE WORKER (TANPA GITHUB ACTIONS)
+// ============================================================================
+
+function getWibDateStr(ms = Date.now()) {
+  const d = new Date(ms + 7 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatWibClockFromUnix(unixSec) {
+  const sec = Number(unixSec);
+  if (!Number.isFinite(sec) || sec <= 0) return null;
+  const d = new Date(sec * 1000 + 7 * 3600 * 1000);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${hh}:${mm} WIB`;
+}
+
+function selectWorkerLiveCandidates(snapshot, mode, bsjpState = null) {
+  const all = (snapshot?.stocks || []).filter((s) => s && s.t && Number(s.c) > 0);
+  let pool = all;
+
+  if (mode === "bsjp" && bsjpState) {
+    const pCode = normalizePriceCode(bsjpState.priceCode);
+    const noFca = bsjpState.bits?.[1] === "1";
+    const filtered = all.filter((s) => {
+      const c = Number(s.c);
+      if (noFca && c < 45) return false;
+      if (pCode === "1") return c <= 135;
+      if (pCode === "2") return c >= 75 && c <= 620;
+      if (pCode === "3") return c >= 380 && c <= 1250;
+      return true;
+    });
+    if (filtered.length >= 10) pool = filtered;
+  }
+
+  return [...pool]
+    .sort((a, b) => {
+      const va = (Number(a.c) || 0) * (Number(a.v20) || 0);
+      const vb = (Number(b.c) || 0) * (Number(b.v20) || 0);
+      if (vb !== va) return vb - va;
+      return (Number(b.mc) || 0) - (Number(a.mc) || 0);
+    })
+    .slice(0, WORKER_LIVE_MAX_STOCKS);
+}
+
+async function fetchYahooIntradayDaily(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    symbol
+  )}?range=5d&interval=1d&includePrePost=false`;
+  const resp = await fetch(url, {
+    headers: {
+      "User-Agent": BROWSER_HEADERS["User-Agent"],
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!resp.ok) throw new Error(`Yahoo HTTP ${resp.status}`);
+  const json = await resp.json();
+  const res = json?.chart?.result?.[0];
+  if (!res || !Array.isArray(res.timestamp)) return null;
+
+  const q = res.indicators?.quote?.[0] || {};
+  const byDate = new Map();
+  res.timestamp.forEach((ts, i) => {
+    const c = Number(q.close?.[i]);
+    if (!Number.isFinite(c) || c <= 0) return;
+    const o = Number(q.open?.[i]);
+    const h = Number(q.high?.[i]);
+    const l = Number(q.low?.[i]);
+    const v = Number(q.volume?.[i]);
+    const date = getWibDateStr(ts * 1000);
+    byDate.set(date, {
+      date,
+      o: Number.isFinite(o) && o > 0 ? o : 0,
+      h: Number.isFinite(h) && h > 0 ? h : 0,
+      l: Number.isFinite(l) && l > 0 ? l : 0,
+      c,
+      v: Number.isFinite(v) && v > 0 ? v : 0,
+    });
+  });
+
+  const rows = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  if (rows.length === 0) return null;
+  const regTime = Number(res.meta?.regularMarketTime || 0);
+  return { rows, regularMarketTime: Number.isFinite(regTime) ? regTime : 0 };
+}
+
+function evaluateWorkerLiveMetrics(mode, metrics, bsjpState = null) {
+  const opts = bsjpState || decodeBsjpOpts("11110", "1", "0");
+  const volReq = opts.bits[0] === "1";
+  const noFca = opts.bits[1] === "1";
+  const freshMove = opts.bits[2] === "1";
+  const nearHighMa = opts.bits[3] === "1";
+  const reqOl = opts.bits[4] === "1";
+  const minVal = BSJP_VAL_MIN[opts.valCode] ?? 500_000_000;
+  const priceCode = normalizePriceCode(opts.priceCode);
+
+  const passed = [];
+  for (const m of metrics) {
+    const {
+      c: price,
+      o: openP,
+      chgPct,
+      fromHighPct,
+      isOl,
+      intradayVal: val,
+      volRatio,
+      volPctDaily: volPct,
+      isBo20,
+      m5,
+      m20,
+      m200,
+    } = m;
+
+    if (mode === "opening") {
+      if (m.v <= 0) continue;
+      if (chgPct < 1.5 || chgPct > 18.0) continue;
+      if (openP <= 0 || price < openP || fromHighPct > 2.5) continue;
+      if (!(isOl || volPct >= 20.0 || isBo20)) continue;
+      const score =
+        (isOl ? 35.0 : 0.0) +
+        Math.min(volPct, 150.0) * 0.35 +
+        (isBo20 ? 15.0 : 0.0) +
+        Math.max(0.0, 2.5 - fromHighPct) * 6.0 +
+        Math.min(chgPct, 10.0) * 1.5;
+      passed.push({ ...m, score: Math.round(score * 100) / 100 });
+    } else if (mode === "bsjp") {
+      if (m.v <= 0 || openP <= 0 || price < openP || chgPct <= 0) continue;
+      if (val < minVal) continue;
+      if (!matchesPriceRange(price, priceCode)) continue;
+      if (volReq && volRatio < 1.3) continue;
+      if (noFca && price < 51.0) continue;
+      if (freshMove) {
+        if (chgPct < 1.0 || chgPct > 10.0) continue;
+        if ((m.effectiveUpStreak || 0) > 2) continue;
+        if (m.rsi !== null && m.rsi !== undefined && Number(m.rsi) >= 75.0) continue;
+      }
+      if (nearHighMa) {
+        if (fromHighPct > 1.5) continue;
+        if (!((m5 <= 0 || price > m5) && (m20 <= 0 || price > m20))) continue;
+      }
+      if (reqOl && !isOl) continue;
+
+      const score =
+        (isOl ? 30.0 : 0.0) +
+        (isBo20 ? 20.0 : 0.0) +
+        (m.isDipGtDim ? 12.0 : 0.0) +
+        Math.max(0.0, 2.0 - fromHighPct) * 12.0 +
+        Math.min(volRatio, 5.0) * 12.0 +
+        (m200 > 0 && price > m200 ? 10.0 : 0.0);
+      passed.push({ ...m, score: Math.round(score * 100) / 100 });
+    } else if (mode === "open_low") {
+      if (!isOl || m.v <= 0 || !(price > openP || chgPct > 0)) continue;
+      const score =
+        Math.min(volRatio, 5.0) * 20.0 +
+        Math.max(0.0, chgPct) * 3.0 +
+        Math.max(0.0, 3.0 - fromHighPct) * 5.0 +
+        (isBo20 ? 15.0 : 0.0);
+      passed.push({ ...m, score: Math.round(score * 100) / 100 });
+    }
+  }
+
+  passed.sort((a, b) => b.score - a.score);
+  return passed;
+}
+
+function buildWorkerLiveView(
+  mode,
+  items,
+  { latestBarDate, todayWib, clockWib, scannedCount, bsjpState = null }
+) {
+  const opts = bsjpState || decodeBsjpOpts("11110", "1", "0");
+  let title;
+  let tip;
+  let emptyTip;
+  let maxShow;
+
+  if (mode === "opening") {
+    title = "⚡ ALERT AWAL SESI IDX (Mode Live Cadangan)";
+    tip =
+      "Cocok untuk memantau lanjutan sesi pagi (09:20–10:30 WIB). Cek bid/offer real-time di Stockbit.";
+    emptyTip =
+      "💡 Belum ada dari 40 saham teraktif IDX yang memenuhi syarat lonjakan volume/Open=Low di awal sesi.";
+    maxShow = 10;
+  } else if (mode === "bsjp") {
+    title = "🌅 ALERT BSJP SORE IDX (Mode Live Cadangan)";
+    tip =
+      "Eksekusi sebelum pre-closing 15:50 WIB. Cek bid/offer real-time di Stockbit. Target cepat +2–5%, SL ketat -2–3%.";
+    emptyTip =
+      "💡 Belum ada dari 40 saham teraktif IDX yang memenuhi filter BSJP ini. Tekan Ubah Filter BSJP untuk melonggarkan kriteria.";
+    maxShow = 10;
+  } else {
+    title = "🟢 SCAN LIVE OPEN = LOW IDX (Mode Live Cadangan)";
+    tip =
+      "Selama harga bertahan di atas Open, momentum beli masih terjaga. Jika jebol di bawah Open, disiplin batas rugi.";
+    emptyTip =
+      "💡 Tidak ada dari 40 saham teraktif IDX yang sedang bertahan Open = Low &amp; menguat saat ini.";
+    maxShow = 12;
+  }
+
+  const timeTxt = clockWib ? `s/d ${clockWib}` : formatDateId(latestBarDate);
+  const lines = [
+    `<b>${title}</b>`,
+    `🕒 Data intraday <b>${escapeHtml(timeTxt)}</b> (jeda ±10–15 mnt) • ${scannedCount} saham teraktif IDX`,
+  ];
+  if (mode === "bsjp") {
+    const filterNote = formatBsjpActiveSummary(opts).join(" • ");
+    lines.push(`⚙️ Filter: <i>${escapeHtml(filterNote)}</i>`);
+  }
+  if (latestBarDate && todayWib && latestBarDate !== todayWib) {
+    lines.push(
+      `ℹ️ <i>Pasar IDX sedang tutup — menampilkan sesi perdagangan terakhir (${escapeHtml(
+        formatDateId(latestBarDate)
+      )}).</i>`
+    );
+  }
+  lines.push("");
+
+  const top = items.slice(0, maxShow);
+  if (top.length === 0) {
+    lines.push(
+      `ℹ️ Tidak ada saham yang memenuhi kriteria ${escapeHtml(mode.toUpperCase())} saat ini.`
+    );
+    lines.push(emptyTip);
+  } else {
+    lines.push(
+      `🟢 <b>LOLOS: ${items.length} saham</b> (tampilkan ${top.length} skor tertinggi)`
+    );
+    top.forEach((it, idx) => {
+      const link = stockChartUrl(it.s, "idx");
+      const priceStr = formatPriceId(it.c, "Rp");
+      const chgSign = it.chgPct >= 0 ? "+" : "";
+      const chgStr = `${chgSign}${formatNumId(it.chgPct, 1)}%`;
+      const liqTag = it.liq ? "" : " 🔸";
+      const highTag =
+        it.fromHighPct <= 0.05
+          ? "Di High (0%)"
+          : `Dekat High (-${formatNumId(it.fromHighPct, 1)}%)`;
+
+      if (mode === "open_low") {
+        const openStr = formatPriceId(it.o, "Rp");
+        const volTxt =
+          it.volRatio > 0
+            ? `${formatNumId(it.volRatio, 1)}x (${formatNumId(it.volPctDaily, 0)}% harian)`
+            : "-";
+        const extra = it.isBo20 ? "🔥 Breakout 20h • " : "";
+        lines.push(
+          `${idx + 1}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${priceStr} (${chgStr})${liqTag}\n` +
+            `   Open=Low ${openStr} • Vol: ${volTxt} • ${extra}${highTag}`
+        );
+      } else {
+        const gapSign = it.gapPct >= 0 ? "+" : "";
+        const gapStr = `Open ${gapSign}${formatNumId(it.gapPct, 1)}%`;
+        const olOrHigh = it.isOl ? `🟢 Open=Low | ${highTag}` : highTag;
+        const volTxt =
+          mode === "opening"
+            ? it.volPctDaily > 0
+              ? `Vol pagi: ${formatNumId(it.volPctDaily, 0)}% dr harian`
+              : "Vol: -"
+            : it.volRatio > 0
+              ? `Vol: ${formatNumId(it.volRatio, 1)}x rata²`
+              : "Vol: -";
+        const maTag = it.isBo20
+          ? "🔥 Breakout 20h"
+          : it.m5 > 0 && it.c > it.m5 && it.m20 > 0 && it.c > it.m20
+            ? "Di atas MA5/20"
+            : "";
+        const dmiTag = mode === "bsjp" && it.isDipGtDim ? "DI+&gt;DI-" : "";
+        const metaParts = [volTxt, maTag, dmiTag].filter(Boolean);
+        lines.push(
+          `${idx + 1}. <a href="${link}"><b>${escapeHtml(it.s)}</b></a> | ${priceStr} (${chgStr})${liqTag}\n` +
+            `   ${gapStr} • ${olOrHigh} • ${metaParts.join(" | ")}`
+        );
+      }
+    });
+    lines.push("");
+    lines.push(`<i>${escapeHtml(tip)}</i>`);
+  }
+
+  lines.push(
+    "<i>⚡ Mode cadangan Cloudflare (GitHub Actions sedang nonaktif) — memindai 40 saham IDX paling aktif. Begitu GitHub Actions aktif lagi, otomatis kembali ke 860+ saham.</i>"
+  );
+  lines.push("<i>Bukan saran investasi.</i>");
+
+  const kb = [];
+  const codes = top.slice(0, 10).map((it) => String(it.s));
+  for (let i = 0; i < codes.length; i += 5) {
+    kb.push(
+      codes.slice(i, i + 5).map((code) => ({
+        text: `🔍 ${code}`,
+        callback_data: `d:idx:${code}:lv:${mode}`,
+      }))
+    );
+  }
+  if (mode === "bsjp") {
+    kb.push([
+      { text: "⚙️ Ubah Filter BSJP", callback_data: `bsjp:${opts.optsStr}` },
+      { text: "🔄 Scan Ulang Live", callback_data: `bsjpr:${opts.optsStr}` },
+    ]);
+  } else {
+    kb.push([{ text: "🔄 Scan Ulang Live", callback_data: `lr:${mode}` }]);
+  }
+  kb.push([
+    { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+    { text: "🏠 Menu Utama", callback_data: "home" },
+  ]);
+
+  return { text: lines.join("\n"), reply_markup: { inline_keyboard: kb } };
+}
+
+async function runWorkerLiveScan(
+  env,
+  mode,
+  bsjpState = null,
+  triggerSource = "manual"
+) {
+  const snapshot = await fetchSnapshot(env, "idx");
+  const candidates = selectWorkerLiveCandidates(snapshot, mode, bsjpState);
+  if (candidates.length === 0) {
+    throw new Error("Daftar saham IDX di snapshot kosong.");
+  }
+
+  const fetched = [];
+  const batchSize = 10;
+  for (let i = 0; i < candidates.length; i += batchSize) {
+    const batch = candidates.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(
+      batch.map(async (snap) => {
+        const data = await fetchYahooIntradayDaily(snap.t);
+        return data ? { snap, data } : null;
+      })
+    );
+    for (const s of settled) {
+      if (s.status === "fulfilled" && s.value) fetched.push(s.value);
+    }
+  }
+
+  if (fetched.length === 0) {
+    throw new Error("Gagal mengunduh data live intraday dari Yahoo Finance.");
+  }
+
+  const dateCounts = new Map();
+  let maxMarketTime = 0;
+  for (const { data } of fetched) {
+    const last = data.rows[data.rows.length - 1];
+    if (last?.date) {
+      dateCounts.set(last.date, (dateCounts.get(last.date) || 0) + 1);
+    }
+    if (data.regularMarketTime > maxMarketTime) {
+      maxMarketTime = data.regularMarketTime;
+    }
+  }
+
+  let latestBarDate = "";
+  let bestCount = -1;
+  for (const [dt, cnt] of dateCounts.entries()) {
+    if (cnt > bestCount || (cnt === bestCount && dt > latestBarDate)) {
+      latestBarDate = dt;
+      bestCount = cnt;
+    }
+  }
+
+  const todayWib = getWibDateStr();
+  if (triggerSource === "auto" && latestBarDate && latestBarDate !== todayWib) {
+    return { skippedHoliday: true, latestBarDate, todayWib };
+  }
+
+  const clockWib = formatWibClockFromUnix(maxMarketTime);
+  const metrics = [];
+  for (const { snap, data } of fetched) {
+    const rows = data.rows;
+    const last = rows[rows.length - 1];
+    if (!last || last.date !== latestBarDate) continue;
+    if (last.c <= 0 || last.v <= 0) continue;
+
+    const prevClose =
+      rows.length >= 2 ? rows[rows.length - 2].c : Number(snap.c || last.c);
+    if (!(prevClose > 0)) continue;
+
+    const chgPct = ((last.c - prevClose) / prevClose) * 100.0;
+    const gapPct = last.o > 0 ? ((last.o - prevClose) / prevClose) * 100.0 : 0.0;
+    const fromHighPct = last.h > 0 ? ((last.h - last.c) / last.h) * 100.0 : 99.0;
+    const isOl =
+      last.o > 0 &&
+      last.l > 0 &&
+      Math.abs(last.o - last.l) <= Math.max(1e-6, last.o * 0.0005) &&
+      last.c >= last.o;
+    const intradayVal = last.c * last.v;
+
+    const v20 = Number(snap.v20 || 0);
+    const m5 = Number(snap.m5 || 0);
+    const m20 = Number(snap.m20 || 0);
+    const m200 = Number(snap.m200 || 0);
+    const hi20 = Number(snap.hi20 || 0);
+    const rsi = snap.rsi !== null && snap.rsi !== undefined ? Number(snap.rsi) : null;
+    const dip = snap.dip !== null && snap.dip !== undefined ? Number(snap.dip) : null;
+    const dim = snap.dim !== null && snap.dim !== undefined ? Number(snap.dim) : null;
+    const snapDate = String(snap.d || "");
+    const snapUs = Number(snap.us || 0);
+
+    let effectiveUpStreak = 0;
+    if (chgPct > 0) {
+      effectiveUpStreak =
+        snapDate && snapDate < latestBarDate ? snapUs + 1 : Math.max(1, snapUs);
+    }
+
+    const volRatio = v20 > 0 ? last.v / v20 : 0.0;
+    metrics.push({
+      t: snap.t,
+      s: String(snap.s || String(snap.t).replace(/\.JK$/i, "")),
+      d: latestBarDate,
+      o: last.o,
+      h: last.h,
+      l: last.l,
+      c: last.c,
+      v: Math.round(last.v),
+      chgPct,
+      gapPct,
+      fromHighPct,
+      isOl,
+      intradayVal,
+      m5,
+      m20,
+      m200,
+      hi20,
+      rsi,
+      effectiveUpStreak,
+      isDipGtDim: dip !== null && dim !== null && dip > dim,
+      volRatio,
+      volPctDaily: volRatio * 100.0,
+      isBo20: hi20 > 0 && last.c >= hi20,
+      liq: Boolean(snap.liq),
+    });
+  }
+
+  const items = evaluateWorkerLiveMetrics(mode, metrics, bsjpState);
+  const view = buildWorkerLiveView(mode, items, {
+    latestBarDate,
+    todayWib,
+    clockWib,
+    scannedCount: fetched.length,
+    bsjpState,
+  });
+
+  LIVE_FALLBACK_CACHE.set(mode, {
+    ts: Date.now(),
+    text: view.text,
+    reply_markup: view.reply_markup,
+  });
+
+  return {
+    skippedHoliday: false,
+    text: view.text,
+    reply_markup: view.reply_markup,
+    count: items.length,
+    scannedCount: fetched.length,
+  };
 }
 
 function buildPurbayaMenuView(market, state) {
@@ -3524,9 +3996,9 @@ export default {
           callback_query_id: cq.id,
           text: "🚀 Memicu scan live BSJP...",
         });
+        const filterNote = formatBsjpActiveSummary(state).map(escapeHtml).join(" • ");
         try {
           await triggerIntradayWorkflow(env, "bsjp", "manual", messageId, state.optsStr);
-          const filterNote = formatBsjpActiveSummary(state).map(escapeHtml).join(" • ");
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
@@ -3545,26 +4017,50 @@ export default {
               ],
             },
           });
-        } catch (err) {
+        } catch (ghErr) {
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
-            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            text:
+              `⏳ <b>⚡ Mode Cadangan Live BSJP berjalan...</b>\n\n` +
+              `Filter: <i>${filterNote}</i>\n\n` +
+              `GitHub Actions sedang nonaktif, jadi bot otomatis memindai <b>40 saham IDX paling aktif</b> langsung lewat Cloudflare (±5–10 detik).`,
             parse_mode: "HTML",
-            reply_markup: {
-              inline_keyboard: [
-                [
-                  { text: "⚙️ Ubah Filter BSJP", callback_data: `bsjp:${state.optsStr}` },
-                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
-                ],
-              ],
-            },
           });
+          try {
+            const liveRes = await runWorkerLiveScan(env, "bsjp", state, "manual");
+            await tgApi(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: messageId,
+              text: liveRes.text,
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+              reply_markup: liveRes.reply_markup,
+            });
+          } catch (fbErr) {
+            await tgApi(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: messageId,
+              text:
+                `❌ Gagal menjalankan scan live.\n` +
+                `• GitHub Actions: ${escapeHtml(String(ghErr.message || ghErr))}\n` +
+                `• Mode cadangan: ${escapeHtml(String(fbErr.message || fbErr))}`,
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    { text: "⚙️ Ubah Filter BSJP", callback_data: `bsjp:${state.optsStr}` },
+                    { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                  ],
+                ],
+              },
+            });
+          }
         }
         return new Response("OK");
       }
 
-      // Jalankan Scan Live Intraday via GitHub Actions: lr:<mode>
+      // Jalankan Scan Live Intraday via GitHub Actions (dengan fallback Cloudflare): lr:<mode>
       if (action === "lr") {
         const liveMode = parts[1];
         const modeTitles = {
@@ -3599,21 +4095,44 @@ export default {
               ],
             },
           });
-        } catch (err) {
+        } catch (ghErr) {
           await tgApi(env, "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
-            text: `❌ ${escapeHtml(String(err.message || err))}`,
+            text:
+              `⏳ <b>${modeTitles[liveMode]} (Mode Cadangan)...</b>\n\n` +
+              `GitHub Actions sedang nonaktif, jadi bot otomatis memindai <b>40 saham IDX paling aktif</b> langsung lewat Cloudflare (±5–10 detik).`,
             parse_mode: "HTML",
-            reply_markup: {
-              inline_keyboard: [
-                [
-                  { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
-                  { text: "🏠 Menu Utama", callback_data: "home" },
-                ],
-              ],
-            },
           });
+          try {
+            const liveRes = await runWorkerLiveScan(env, liveMode, null, "manual");
+            await tgApi(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: messageId,
+              text: liveRes.text,
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+              reply_markup: liveRes.reply_markup,
+            });
+          } catch (fbErr) {
+            await tgApi(env, "editMessageText", {
+              chat_id: chatId,
+              message_id: messageId,
+              text:
+                `❌ Gagal menjalankan scan live.\n` +
+                `• GitHub Actions: ${escapeHtml(String(ghErr.message || ghErr))}\n` +
+                `• Mode cadangan: ${escapeHtml(String(fbErr.message || fbErr))}`,
+              parse_mode: "HTML",
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    { text: "⚡ Menu Live & BSJP", callback_data: "live:idx" },
+                    { text: "🏠 Menu Utama", callback_data: "home" },
+                  ],
+                ],
+              },
+            });
+          }
         }
         return new Response("OK");
       }
@@ -3625,6 +4144,18 @@ export default {
           callback_query_id: cq.id,
           text: "↩️ Kembali ke daftar scan...",
         });
+        const memCached = LIVE_FALLBACK_CACHE.get(liveMode);
+        if (memCached && Date.now() - memCached.ts < LIVE_FALLBACK_TTL_MS) {
+          await tgApi(env, "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            text: memCached.text,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: memCached.reply_markup,
+          });
+          return new Response("OK");
+        }
         try {
           const cached = await fetchLiveCache(env, liveMode);
           await tgApi(env, "editMessageText", {
@@ -3888,11 +4419,37 @@ export default {
           reply_markup: view.reply_markup,
         });
       } else if (cron.startsWith("20 2 ")) {
-        // 09:20 WIB Senin-Jumat: Alert Awal Sesi IDX
-        await triggerIntradayWorkflow(env, "opening", "auto");
+        // 09:20 WIB Senin-Jumat: Alert Awal Sesi IDX (fallback Cloudflare jika Actions nonaktif)
+        try {
+          await triggerIntradayWorkflow(env, "opening", "auto");
+        } catch {
+          const liveRes = await runWorkerLiveScan(env, "opening", null, "auto");
+          if (!liveRes.skippedHoliday) {
+            await tgApi(env, "sendMessage", {
+              chat_id: allowedId,
+              text: liveRes.text,
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+              reply_markup: liveRes.reply_markup,
+            });
+          }
+        }
       } else if (cron.startsWith("20 8 ")) {
-        // 15:20 WIB Senin-Jumat: Alert BSJP Sore IDX
-        await triggerIntradayWorkflow(env, "bsjp", "auto");
+        // 15:20 WIB Senin-Jumat: Alert BSJP Sore IDX (fallback Cloudflare jika Actions nonaktif)
+        try {
+          await triggerIntradayWorkflow(env, "bsjp", "auto");
+        } catch {
+          const liveRes = await runWorkerLiveScan(env, "bsjp", null, "auto");
+          if (!liveRes.skippedHoliday) {
+            await tgApi(env, "sendMessage", {
+              chat_id: allowedId,
+              text: liveRes.text,
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+              reply_markup: liveRes.reply_markup,
+            });
+          }
+        }
       }
     } catch (err) {
       await tgApi(env, "sendMessage", {
