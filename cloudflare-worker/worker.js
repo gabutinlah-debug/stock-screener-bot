@@ -3683,6 +3683,18 @@ async function tgApi(env, method, payload) {
   return resp.json();
 }
 
+async function triggerDailySync(env, market) {
+  if (!env.SYNC_URL || !env.SYNC_SECRET) return;
+  const resp = await fetch(`${env.SYNC_URL}?market=${encodeURIComponent(market)}`, {
+    method: "POST",
+    headers: { "X-Sync-Secret": env.SYNC_SECRET },
+  });
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(`Sync ${market.toUpperCase()} gagal (HTTP ${resp.status}): ${detail.slice(0, 180)}`);
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "GET") {
@@ -4468,6 +4480,12 @@ export default {
             });
           }
         }
+      } else if (cron.startsWith("45 9 ")) {
+        // 16:45 WIB Senin-Jumat: Sync harian IDX ke Cloudflare KV via PythonAnywhere
+        await triggerDailySync(env, "idx");
+      } else if (cron.startsWith("45 21 ")) {
+        // 04:45 WIB Selasa-Sabtu: Sync harian US ke Cloudflare KV via PythonAnywhere
+        await triggerDailySync(env, "us");
       }
     } catch (err) {
       await tgApi(env, "sendMessage", {
