@@ -345,6 +345,15 @@ async function fetchSnapshot(env, market) {
   const key = market === "us" ? "us" : "idx";
   const cached = SNAPSHOT_CACHE.get(key);
   if (cached && Date.now() - cached.ts < SNAPSHOT_TTL_MS) return cached.data;
+  if (env.SCREENER_KV) {
+    try {
+      const kvData = await env.SCREENER_KV.get(`snapshot_${key}`, "json");
+      if (kvData && Array.isArray(kvData.stocks) && kvData.stocks.length > 0) {
+        SNAPSHOT_CACHE.set(key, { ts: Date.now(), data: kvData });
+        return kvData;
+      }
+    } catch {}
+  }
   const data = await fetchGithubRawJson(env, `cache/snapshot_${key}.json`);
   SNAPSHOT_CACHE.set(key, { ts: Date.now(), data });
   return data;
@@ -354,6 +363,15 @@ async function fetchProfiles(env, market) {
   const key = market === "us" ? "us" : "idx";
   const cached = PROFILE_CACHE.get(key);
   if (cached && Date.now() - cached.ts < PROFILE_TTL_MS) return cached.data;
+  if (env.SCREENER_KV) {
+    try {
+      const kvData = await env.SCREENER_KV.get(`profiles_${key}`, "json");
+      if (kvData && typeof kvData === "object") {
+        PROFILE_CACHE.set(key, { ts: Date.now(), data: kvData });
+        return kvData;
+      }
+    } catch {}
+  }
   try {
     const data = await fetchGithubRawJson(env, `cache/profiles_${key}.json`);
     PROFILE_CACHE.set(key, { ts: Date.now(), data });
