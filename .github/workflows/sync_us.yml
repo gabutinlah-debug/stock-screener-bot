@@ -1,0 +1,48 @@
+name: Sync Data US ke Cloudflare KV
+
+on:
+  schedule:
+    # 04:30 WIB Selasa–Sabtu (setelah penutupan pasar AS)
+    - cron: "30 21 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-us-kv
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync-us:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Restore cache SQLite US
+        uses: actions/cache@v4
+        with:
+          path: cache/market_cache.sqlite
+          key: sqlite-us-${{ github.run_id }}
+          restore-keys: |
+            sqlite-us-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Sinkronisasi US ke Cloudflare KV (0 commit Git)
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python sync_kv.py --markets us --include-profiles
